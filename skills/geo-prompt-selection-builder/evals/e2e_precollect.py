@@ -180,34 +180,30 @@ if cmd == "fetch":
             print(f"[来源] {u} —— 直连\n\n{LONG}")
     sys.exit(0)
 assert cmd == "reddit", cmd
-if "--proxy" in sys.argv:
-    print(f"[来源] {arg} —— Reddit 网页版，2 条评论（经 Scrapeless US 代理，每帖 1 次付费请求；折叠的回复和主帖正文取不到）\n")
-    print(f"1. [评论] \n   /u/AutoModerator · 1 赞 · 2026-10-01 · {arg}comment/c0/\n   Please read the rules.\n")
-    tid = arg.rstrip("/").rsplit("/", 1)[-1]
-    print(f"2. [评论] \n   /u/px · 42 赞 · 2026-10-02 · {arg}comment/c1/\n"
-          f"   Proxy comment on {tid}: RivalThree subtitles lag behind RivalOne by a week.\n")
-    sys.exit(0)
-if os.environ.get("FAKE_REDDIT_403") and not arg.startswith("reddit "):
-    print(f"读不到：HTTP 403 <?xml version=\"1.0\"?><feed xmlns=\"http://www.w3.org/2005/Atom\">")
-    sys.exit(0)
-if arg.startswith("http"):
+assert sys.argv[3:5] == ["--gl", sys.argv[4]] and "--limit" not in sys.argv and "--proxy" not in sys.argv, sys.argv
+if arg.startswith("http"):  # 读帖：网页版经代理
     base = arg.rstrip("/")
-    print(f"[来源] {base}/.rss?limit=100 —— Reddit RSS 直连，5 条（第 1 条是帖子，其余是评论，扁平无楼层/点赞）\n")
-    print(f"1. [帖子] Thread title for {base.split('/')[-1]}\n   /u/op · 2026-10-01 · {base}/\n"
-          f"   I want a streaming platform with good English subtitles for C-dramas.\n"
-          f"Second paragraph of the post. submitted by /u/op to r/CDrama\n")
-    print(f"2. [评论] \n   /u/AutoModerator · 2026-10-01 · {base}/c0/\n   Please read the rules.\n")
+    tid = base.split("/")[-1]
+    if os.environ.get("FAKE_THREAD_FAIL") and os.environ["FAKE_THREAD_FAIL"] in arg:
+        print(f"读不到：{arg} —— 按 --proxy 跳过直连，Scrapeless US 代理 HTTP 403")
+        sys.exit(0)
+    print(f"[来源] {arg} —— Reddit 网页版，经 Scrapeless US 代理（每帖 1 次付费请求），4 条顶层评论\n")
+    print(f"[帖子] Thread title for {tid}\n   r/CDrama · /u/op · 57 赞 · 23 条评论 · 2026-10-01\n"
+          f"   I want a streaming platform with good English subtitles for C-dramas.\n\n   Second paragraph of the post.\n")
+    print(f"1. [评论] \n   /u/AutoModerator · 1 赞 · 2026-10-01 · {base}/c0/\n   Please read the rules.\n")
     for n in range(1, 4):
-        print(f"{n + 2}. [评论] \n   /u/user{n} · 2026-10-0{n + 1} · {base}/c{n}/\n"
-              f"   Comment {n} on {base.split('/')[-1]}: RivalThree has the best fan subs.\n")
-else:
-    print(f"[来源] https://www.reddit.com/search.rss?q={arg} —— Reddit RSS 直连，4 条\n")
+        print(f"{n + 1}. [评论] \n   /u/user{n} · {n * 10} 赞 · 2026-10-0{n + 1} · {base}/c{n}/\n"
+              f"   Comment {n} on {tid}: RivalThree has the best fan subs.\n")
+else:  # 找帖：Google 搜索
     posts = [("Best streaming platform for Chinese dramas?", "CDrama", "aaa111", "Looking for a streaming platform."),
              ("RivalOne vs RivalTwo for asian dramas", "CDrama", "bbb222", "Which one has faster subtitles?"),
-             ("Rams kicker news", "nfl", "ccc333", "submitted by /u/x to r/nfl")]
+             ("Rams kicker news", "nfl", "ccc333", "Kicker signed.")]
+    posts += [(f"RivalOne subtitles thread {i}", "CDrama", f"ddd{i:03d}", "RivalOne subtitles are slow.")
+              for i in range(int(os.environ.get("FAKE_SEARCH_THREADS", "0")))]
+    print(f"[来源] Google 搜索「reddit {arg}」（us，经 Scrapeless）—— {len(posts)} 个 Reddit 帖子；读帖：net.py reddit <帖子 URL>\n")
     for i, (title, sub, pid, body) in enumerate(posts, 1):
-        print(f"{i}. [帖子] {title}\n   /u/p{i} · 2026-10-1{i} · https://www.reddit.com/r/{sub}/comments/{pid}/slug_{pid}/\n   {body}\n")
-    print("4. [版块] Subreddit CDrama\n   /u/mod · 2015-01-01 · https://www.reddit.com/r/CDrama/\n   About.\n")
+        print(f"{i}. {title}\n   r/{sub} · 12 comments  ·  1 month ago\n"
+              f"   链接：https://www.reddit.com/r/{sub}/comments/{pid}/slug_{pid}/\n   {body}\n")
 '''
 
 FAKE_AGENT = r'''
@@ -365,19 +361,21 @@ check("1 评价：trustpilot + 竞品域名去掉 https://、www.、--depth 40�
 reddit = [c["argv"] for c in calls if c["script"] == "net.py"]
 searches = [a for a in reddit if not a[1].startswith("http")]
 threads = [a for a in reddit if a[1].startswith("http")]
-check("1 社区：Reddit ≤5 次（搜索 --limit 15、帖子 --limit 40），只读相关帖子不读无关帖",
-      len(reddit) <= 5 and len(searches) in (1, 2) and all(a[-2:] == ["--limit", "15"] for a in searches)
-      and all(a[-2:] == ["--limit", "40"] for a in threads) and len(threads) == 2
+check("1 社区：Reddit 付费请求 ≤5 次（Google 找帖 + 网页版读帖，都带 --gl 市场），只读相关帖子不读无关帖",
+      len(reddit) <= 5 and len(searches) in (1, 2) and all(a[-2:] == ["--gl", "us"] for a in reddit)
+      and len(threads) == 2
       and {a[1] for a in threads} == {"https://www.reddit.com/r/CDrama/comments/aaa111/slug_aaa111/",
                                       "https://www.reddit.com/r/CDrama/comments/bbb222/slug_bbb222/"},
       f"reddit 调用={reddit}")
 comm = [r for r in merged if r["采集类别"] == "社区"]
-check("1 社区：Reddit 文本解析成帖子+评论行，AutoModerator 不收，submitted by 去掉，出处带版块、日期、完整 URL",
+check("1 社区：Reddit 文本解析成帖子+评论行，AutoModerator 不收，出处带版块、日期、点赞和评论数、完整 URL",
       len(comm) == 8 and not any("Please read the rules" in r["原话"] for r in comm)
       and not any("submitted by" in r["原话"] for r in comm)
       and all(r["来源类型"] == "社区" and r["出处"].startswith("Reddit r/") and "，https://www.reddit.com/r/" in r["出处"]
               for r in comm)
-      and any(r["原话"].startswith("Thread title for slug_aaa111\n") for r in comm),
+      and any(r["原话"].startswith("Thread title for slug_aaa111\n") for r in comm)
+      and any("（帖子 57 赞、23 条评论），https://www.reddit.com/r/CDrama/comments/aaa111/" in r["出处"] for r in comm)
+      and any("（30 赞），https://www.reddit.com/r/CDrama/comments/" in r["出处"] for r in comm),
       f"社区 {len(comm)} 行；首行 {comm[0]['出处'] if comm else ''}")
 
 # 2. 评价没登记、没说明 → 报错进 REPAIR，返修补上
@@ -536,32 +534,23 @@ check("14 rtings 写了 scope：品类不在其中可以跳过，不搜 rtings�
       and not any(c["argv"][0] == "search" and c["argv"][1].startswith("rtings") for c in calls if c["script"] == "net.py"),
       json.dumps(st14, ensure_ascii=False))
 
-# 12. Reddit RSS 403 → Google 搜帖子链接 → 网页版
-rc, res, ws, calls = run_case("redditproxy", "all", extra_env={"FAKE_REDDIT_403": "1"})
-net12 = [c["argv"] for c in calls if c["script"] == "net.py"]
-rsearch = [a for a in net12 if a[0] == "search" and a[1].startswith("reddit ")]
-rproxy = [a for a in net12 if a[0] == "reddit" and "--proxy" in a]
-pc12 = json.loads((ws / "research/precollect/community/summary.json").read_text(encoding="utf-8"))
+# 12. 一帖读失败：记进 problems，另一帖照常进信号表
+rc, res, ws, calls = run_case("redditfail", "all", extra_env={"FAKE_THREAD_FAIL": "aaa111"})
+c12 = json.loads((ws / "research/precollect/community/summary.json").read_text(encoding="utf-8"))["channels"][0]
 comm12 = list(csv.DictReader((ws / "research/precollect/community/signals.csv").open(encoding="utf-8-sig")))
-check("12 Reddit RSS 403：改 Google 搜「reddit <词>」拿帖子链接，再读网页版（每帖 1 次付费）",
-      bool(rsearch) and rsearch[0][1].startswith("reddit ") and len(rproxy) == 2
-      and all(a[1].startswith("https://www.reddit.com/r/") for a in rproxy),
-      f"search={rsearch} proxy={rproxy}")
-c12 = pc12["channels"][0]
-check("12 网页版评论进信号表：AutoModerator 不收、点赞和日期解析对、出处是单条评论链接、proxy_pages 记下用了哪两帖",
-      len(comm12) == 2 and all(r["出处"].startswith("Reddit r/") and "，https://www.reddit.com/r/" in r["出处"]
-                              for r in comm12)
-      and any("by a week" in r["原话"] for r in comm12)
-      and c12["rows"] == 2 and len(c12.get("proxy_pages") or []) == 2 and "网页版 2 帖" in c12["reason"],
-      f"rows={len(comm12)} proxy={c12.get('proxy_pages')} reason={c12['reason'][:200]}")
+check("12 一帖读失败（403）：记进 reason，不静默丢；另一帖 4 行照常进信号表",
+      c12["status"] == "ok" and len(comm12) == 4 and "aaa111" in c12["reason"] and "403" in c12["reason"]
+      and c12.get("threads_read") == ["https://www.reddit.com/r/CDrama/comments/bbb222/slug_bbb222/"],
+      f"rows={len(comm12)} read={c12.get('threads_read')} reason={c12['reason'][:200]}")
 
-# 13. 网页版额度用完 → 后续帖子记失败，不静默丢
-rc, res, ws, calls = run_case("redditcap", "all", extra_env={"FAKE_REDDIT_403": "1", "FAKE_SEARCH_THREADS": "4"})
+# 13. 相关帖子多于付费额度：最多读 3 帖，没读的记进 reason
+rc, res, ws, calls = run_case("redditcap", "all", extra_env={"FAKE_SEARCH_THREADS": "4"})
 net13 = [c["argv"] for c in calls if c["script"] == "net.py"]
 c13 = json.loads((ws / "research/precollect/community/summary.json").read_text(encoding="utf-8"))["channels"][0]
-check("13 网页版最多 2 帖：第 3 帖不再付费，记进 problems 和 reason，不静默丢",
-      len([a for a in net13 if a[0] == "reddit" and "--proxy" in a]) == 2
-      and "网页版额度已用完（2 帖）" in c13["reason"],
+check("13 相关帖子 6 个：2 次找帖 + 3 次读帖 = 5 次付费封顶，其余 3 个记进 reason",
+      len([a for a in net13 if a[0] == "reddit"]) == 5
+      and len([a for a in net13 if a[0] == "reddit" and a[1].startswith("http")]) == 3
+      and "其余 3 个没读" in c13["reason"],
       c13["reason"][:300])
 
 # 15. 行业写「其他」：AI 推理补渠道，add 最多 5 个、add_sites 加渠道表外的站（3.7.0）

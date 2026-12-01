@@ -45,7 +45,7 @@ signal-sources.md 和本地调研写了几种用浏览器的情况。服务器�
 | 读要登录或反爬强的社区、评价站 | 先查 community-channels.md 的通道表：评价站走 `collect_reviews.py`，Reddit 走 `net.py reddit`，Facebook 公开群帖子和 HardwareZone 走 `net.py fetch --proxy`，JS 页走 `net.py render`。表里标「不通」的站跳过 |
 | 打开 AI 引用的帖子核对原话 | 用同一套通道打开；打不开的帖子，原话不进 `config.buyer_quotes` |
 
-Reddit 的 RSS 返回 403 时（2026-11-11 本机就是），precollect 自动改读网页版：先用 `net.py search "reddit <词>"` 拿帖子链接（Reddit 自己的搜索页经代理被拦），再逐帖 `net.py reddit <帖子 URL> --proxy`，一个渠道最多 2 帖付费，拿到的只有顶层评论。你在补采时同样用这两步，别反复试 RSS。跳过的站和打不开的帖子写进 `out/notes.md` 的「未覆盖来源」，不另找办法绕过登录。
+Reddit 2026-11-13 停了 RSS，precollect 改两步：`net.py reddit <词> --gl <市场>` 经 Google 找帖，`net.py reddit <帖子 URL>` 经代理读网页版，每次都付费，precollect 最多用 5 次（最多读 3 帖），其余留给你。补采时同样用这两步，找帖换几种说法搜。跳过的站和打不开的帖子写进 `out/notes.md` 的「未覆盖来源」，不另找办法绕过登录。
 
 取网页一律 `net.py fetch <url> --country <市场代码>`：代理节点默认是 SG，和本次运行的市场不一致时常取不到（2026-11-09 topuniversities 用 SG 节点失败、US 节点 25 秒取到），一次失败要多花半分钟到一分钟。被拦的页面不要再试 `render`，它在被拦页面上基本超时；`render` 只在 `fetch` 提示「可能是 JS 渲染页」时用，服务器上要装 Chrome 并设 `CHROME_PATH`，没装就跳过、按未覆盖来源记。同一个 URL 成功取过一次有缓存，返修轮重复打开不再付费。要读的页面攒成一批一次传给 `fetch`（默认 5 路并发，按输入顺序输出）；Facebook、X、Instagram、Threads、HardwareZone 和 7 天内直连被拦过的域名脚本会自动跳过直连。Reddit 每个工作目录最多 10 次联网请求（环境变量 `NET_REDDIT_MAX`，runner 默认设好，约 10 分钟），先挑最相关的版块和帖子，到上限后读不到的写进「未覆盖来源」。Reddit 评论要给单帖 URL 才取得到，只给搜索词只返回主帖。
 

@@ -16,20 +16,20 @@
                                                         境内模式或直连失败时经 Scrapeless 网页代理 v2 的 JS 渲染取（每帖 1 次付费，约 17 秒）；
                                                         不需要本机 Chrome。帖子链接先用 net.py search "pantip <词>" 搜
   python3 net.py render <url> [--raw] [--wait 8000] [--country US]  JS 渲染页（本机没有 Chrome 或境内模式时改经 Scrapeless 代理取）：独立无头 Chrome（临时 profile，免费，不占 Suda 的浏览器）
-  python3 net.py reddit <url|query> [--sub X] [--t all|year|month] [--limit 25] [--proxy]
-                                                        Reddit 走 RSS 直连（免费）：版块/帖子 URL 取帖子与评论，否则当搜索词；
-                                                        未登录约每分钟 1 次，按 x-ratelimit-reset 自动等待（.json/无头/Scrapeless 都被拦，2026-10-27 实测）；
-                                                        设了环境变量 NET_REDDIT_MAX 时联网请求到上限就停（线上选词默认 10 次）
-                                                        --proxy：RSS 读不到（403）时改取帖子网页版（Scrapeless 代理，每帖 1 次付费），
-                                                        从 <shreddit-comment> 解析作者、点赞、日期、正文；只给帖子 URL 有用，搜索词不支持
-                                                        （Reddit 搜索页经代理也被拦，搜索走 net.py search ''reddit <词>'' 拿帖子链接）
+  python3 net.py reddit <帖子 URL | 搜索词> [--sub X] [--gl us]
+                                                        Reddit 2026-11-13 停了 RSS（官方公告，公共 API 2027-03 关闭），改两步取：
+                                                        给搜索词 → 经 Google 搜索（Scrapeless，每次 1 调用）找 reddit.com 帖子，列标题、版块、评论数、摘要；
+                                                        --sub 限定版块（搜「reddit r/<版块> <词>」）；给版块 URL 等同 --sub 加空搜索词。
+                                                        给帖子 URL → 帖子网页版经 Scrapeless 代理取（每帖 1 次付费）：标题、版块、点赞、评论数、
+                                                        日期、主帖正文和约 20–25 条顶层评论（作者、点赞、日期、正文；折叠的回复取不到）。
+                                                        设了环境变量 NET_REDDIT_MAX 时付费请求到上限就停（线上选词默认 10 次），缓存命中不计数。
+                                                        --proxy 仍接受（旧写法），现在帖子 URL 默认就走代理。
 
 缓存目录 /tmp/hb_net_cache，环境变量 NET_CACHE_DIR 可改（线上 runner 设成工作目录的 logs/net_cache，按轮数付费请求）。Scrapeless key 先读环境变量 SCRAPELESS_API_KEY（服务器上用），没有再读 macOS 钥匙串同名项。
 render 用的 Chrome 默认是 macOS 路径，服务器上用环境变量 CHROME_PATH 指定。
 
 境内模式（环境变量 GEO_NET_DOMESTIC=1，境内服务器没有海外直连时用）：只连 api.scrapeless.com。
-fetch 不试直连、不试 Wayback，直接走 Scrapeless 代理；reddit 的 RSS 不发请求，打印「读不到」由调用方记进未覆盖来源；render 改经代理不开 JS 取；
-reddit --proxy 的帖子网页版照常经 Scrapeless 代理取。不设就是原来的行为。
+fetch 不试直连、不试 Wayback，直接走 Scrapeless 代理；render 改经代理不开 JS 取；reddit 本来就全走 Scrapeless，不受影响。不设就是原来的行为。
 """
 import hashlib, html, json, os, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
@@ -314,24 +314,8 @@ def render(url, raw=False, wait=8000, country="US"):
     print(b.decode("utf-8", "replace") if raw else to_text(b))
 
 
-REDDIT_GATE = CACHE / "reddit_next_ok"  # 跨进程记录下一次可请求的时间，连续调用时先等再发，少撞 429
-
-
-def reddit_rss_url(arg, sub=None, t="all", limit=25):
-    if arg.startswith("http"):
-        p = urllib.parse.urlsplit(arg)
-        path = re.sub(r"/?(\.rss|\.json)?/?$", "", p.path)
-        q = dict(urllib.parse.parse_qsl(p.query)); q.setdefault("limit", str(limit if "/comments/" not in path else max(limit, 100)))
-        return f"https://www.reddit.com{path}/.rss?{urllib.parse.urlencode(q)}"
-    q = {"q": arg, "sort": "relevance", "t": t, "limit": str(limit)}
-    if sub:
-        q["restrict_sr"] = "1"
-        return f"https://www.reddit.com/r/{sub}/search.rss?{urllib.parse.urlencode(q)}"
-    return f"https://www.reddit.com/search.rss?{urllib.parse.urlencode(q)}"
-
-
 def reddit_budget_ok():
-    """线上限量：设了 NET_REDDIT_MAX 时，计数文件 NET_REDDIT_COUNTER（默认缓存目录下）里的联网请求数到上限就不再发。
+    """线上限量：设了 NET_REDDIT_MAX 时，计数文件 NET_REDDIT_COUNTER（默认缓存目录下）里的付费请求数到上限就不再发。
     缓存命中不计数。本地不设就不限。"""
     mx = os.environ.get("NET_REDDIT_MAX", "").strip()
     if not mx:
@@ -342,58 +326,45 @@ def reddit_budget_ok():
     except Exception:  # noqa: BLE001
         n = 0
     if n >= int(mx):
+        print(f"读不到：本次 Reddit 付费请求已达上限 {mx} 次（NET_REDDIT_MAX），不再请求，这个来源记进未覆盖来源")
         return False
     cf.write_text(str(n + 1)); return True
 
 
-def reddit_get(url, tries=4):
-    f = CACHE / ("reddit_" + hashlib.md5(url.encode()).hexdigest() + ".xml")
-    if f.exists():
-        return f.read_bytes()
-    if not reddit_budget_ok():
-        print(f"读不到：本次 Reddit 请求已达上限 {os.environ['NET_REDDIT_MAX']} 次（NET_REDDIT_MAX），"
-              f"不再请求，这个来源记进未覆盖来源"); return None
-    for _ in range(tries):
-        if REDDIT_GATE.exists():
-            wait = float(REDDIT_GATE.read_text() or 0) - time.time()
-            if wait > 0:
-                print(f"[限流] 等 {wait:.0f} 秒（x-ratelimit-reset）", file=sys.stderr); time.sleep(wait)
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
-        try:
-            with urllib.request.urlopen(req, timeout=40) as r:
-                s, b, hd = r.status, r.read(), r.headers
-        except urllib.error.HTTPError as e:
-            s, b, hd = e.code, e.read(), e.headers
-        except Exception as e:  # noqa: BLE001
-            s, b, hd = 0, str(e).encode(), {}
-        reset = float(hd.get("x-ratelimit-reset") or 60)
-        remaining = float(hd.get("x-ratelimit-remaining") or 0)
-        REDDIT_GATE.write_text(str(time.time() + (reset + 2 if remaining < 1 else 0)))
-        if s == 200 and b.lstrip().startswith(b"<?xml"):
-            f.write_bytes(b); return b
-        if s != 429:
-            print(f"读不到：HTTP {s} {b[:200].decode('utf-8', 'replace')}"); return None
-    print(f"读不到：连续 {tries} 次 429"); return None
-
-
+REDDIT_THREAD = re.compile(r"https?://(?:www\.|old\.)?reddit\.com/r/([^/]+)/comments/([a-z0-9]+)", re.I)
 REDDIT_COMMENT = re.compile(r'<shreddit-comment\s([^>]*)>(.*?)(?=<shreddit-comment\s|</shreddit-comment-tree>|$)', re.S)
+
+
+def _html_text(fragment):
+    t = re.sub(r"(?i)</p>|</li>|<br\s*/?>", "\n", fragment)
+    t = html.unescape(re.sub(r"<[^>]+>", "", t))
+    t = "\n".join(line.strip() for line in t.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", t).strip()
+
+
+def reddit_html_post(body):
+    """主帖：<shreddit-post> 的属性（标题、版块、作者、点赞、评论数、时间）加 slot="text-body" 的正文（2026-12-01 实测）。"""
+    m = re.search(r"<shreddit-post\s([^>]*)>", body)
+    if not m:
+        return None
+    a = dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(1)))
+    t = re.search(r'slot="text-body"[^>]*>(.*?)</div>\s*</div>', body[m.end():], re.S)
+    return {"title": html.unescape(a.get("post-title", "")), "sub": a.get("subreddit-prefixed-name", ""),
+            "author": a.get("author", ""), "score": a.get("score", ""), "comments": a.get("comment-count", ""),
+            "date": a.get("created-timestamp", "")[:10], "text": _html_text(t.group(1)) if t else ""}
 
 
 def reddit_html_items(body):
     """从 Reddit 网页版 HTML 里取评论：返回 [(作者, 点赞, 日期, 链接, 正文)]，按页面顺序（顶层评论在前）。
-
-    2026-11-11 实测：网页版经 Scrapeless 代理能取到（RSS 当天 403），每条评论的 <shreddit-comment> 带
-    author / score / created / permalink，正文在 slot="comment" 里。页面上折叠的「N more replies」取不到，
-    一个帖子大约拿到 20–25 条顶层评论。"""
+    每条 <shreddit-comment> 带 author / score / created / permalink，正文在 slot="comment" 里；
+    折叠的「N more replies」取不到，一个帖子大约拿到 20–25 条顶层评论。"""
     out = []
     for m in REDDIT_COMMENT.finditer(body):
         a = dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(1)))
         b = re.search(r'slot="comment">(.*?)</div>\s*</div>', m.group(2), re.S)
         if not b:
             continue
-        t = re.sub(r"(?i)</p>|</li>|<br\s*/?>", "\n", b.group(1))
-        t = html.unescape(re.sub(r"<[^>]+>", "", t))
-        t = re.sub(r"\n{3,}", "\n\n", t).strip()
+        t = _html_text(b.group(1))
         if not t or t in ("[deleted]", "[removed]"):
             continue
         link = a.get("permalink", "")
@@ -402,43 +373,67 @@ def reddit_html_items(body):
     return out
 
 
-def reddit_proxy(url, country="US"):
-    """帖子网页版：RSS 读不到时用。每帖 1 次 Scrapeless 付费请求。"""
+def reddit_thread(url, country="US"):
+    """帖子网页版经 Scrapeless 代理取（每帖 1 次付费，缓存命中不计）。"""
+    cached = (CACHE / ("fetch_" + hashlib.md5(url.encode()).hexdigest() + ".json")).exists()
+    if not cached and not reddit_budget_ok():
+        return
     head, b = get(url, country, True)
     if b is None:
         print(head); return
-    items = reddit_html_items(b.decode("utf-8", "replace"))
-    if not items:
-        print(f"读不到：{url} —— 网页版没有评论（可能整帖被删）"); return
-    print(f"[来源] {url} —— Reddit 网页版，{len(items)} 条评论（经 Scrapeless {country} 代理，每帖 1 次付费请求；"
-          f"折叠的回复和主帖正文取不到，主帖标题看 URL，正文用 --proxy 之外的通道或直接读原帖）\n")
+    page = b.decode("utf-8", "replace")
+    post, items = reddit_html_post(page), reddit_html_items(page)
+    if not post and not items and "缓存" in head and reddit_budget_ok():
+        # 缓存里是人机验证页或空壳（2026-12-01 实测偶发 8KB 验证页），重取一次
+        head, b = get(url, country, True, fresh=True)
+        if b is None:
+            print(head); return
+        page = b.decode("utf-8", "replace")
+        post, items = reddit_html_post(page), reddit_html_items(page)
+    if not post and not items:
+        print(f"读不到：{url} —— 网页版没有帖子和评论（可能整帖被删、被拦或要登录）"); return
+    print(f"[来源] {url} —— Reddit 网页版，经 Scrapeless {country} 代理（每帖 1 次付费请求），{len(items)} 条顶层评论\n")
+    if post:
+        print(f"[帖子] {post['title']}\n   {post['sub']} · /u/{post['author']} · {post['score']} 赞 · {post['comments']} 条评论 · {post['date']}")
+        if post["text"]:
+            print(f"   {post['text']}")
+        print()
     for i, (author, score, date, link, body) in enumerate(items, 1):
         print(f"{i}. [评论] \n   /u/{author} · {score} 赞 · {date} · {link}\n   {body}\n")
 
 
-def reddit(arg, sub=None, t="all", limit=25, proxy=False):
-    import xml.etree.ElementTree as ET
-    if proxy:
-        if not arg.startswith("http"):
-            print("读不到：--proxy 只支持帖子 URL（Reddit 搜索页经代理也被拦，先用 net.py search 'reddit <词>' 拿帖子链接）"); return
-        reddit_proxy(arg); return
-    if DOMESTIC:
-        print("读不到：境内模式不取 Reddit RSS（本机连不上 reddit.com）；给帖子 URL 加 --proxy 走 Scrapeless 代理"); return
-    url = reddit_rss_url(arg, sub, t, limit)
-    b = reddit_get(url)
-    if not b:
+def reddit_find(q, sub=None, gl="us"):
+    """搜索词 → Google 搜索 reddit.com 帖子（Reddit 站内搜索页经代理被拦，RSS 已停）。"""
+    query = f"reddit r/{sub} {q}".strip() if sub else f"reddit {q}"
+    f = search_cache_file(query, gl, "en")
+    if not f.exists() and not reddit_budget_ok():
         return
-    ns = {"a": "http://www.w3.org/2005/Atom"}
-    entries = ET.fromstring(b).findall("a:entry", ns)
-    thread = "/comments/" in url
-    print(f"[来源] {url} —— Reddit RSS 直连，{len(entries)} 条{'（第 1 条是帖子，其余是评论，扁平无楼层/点赞）' if thread else ''}\n")
-    for i, e in enumerate(entries, 1):
-        get = lambda k: (e.findtext(k, "", ns) or "").strip()  # noqa: E731
-        link = (e.find("a:link", ns).get("href") if e.find("a:link", ns) is not None else "")
-        body = to_text(get("a:content").encode())
-        body = re.sub(r"\s*(submitted by\s+/u/\S+)?\s*\[link\]\s*(\[comments\])?\s*$", "", body)
-        kind = ("帖子" if i == 1 else "评论") if thread else ("帖子" if "/comments/" in link else "版块")
-        print(f"{i}. [{kind}] {get('a:title') if kind != '评论' else ''}\n   {get('a:author/a:name')} · {get('a:updated')[:10]} · {link}\n   {body}\n")
+    _, data = search_text(query, gl, "en")
+    rows = []
+    for r in data.get("organic_results") or []:
+        m = REDDIT_THREAD.match(r.get("link") or "")
+        if not m or (sub and m.group(1).lower() != sub.lower()):
+            continue
+        rows.append((r.get("title") or "", m.group(1), r.get("link"), r.get("snippet") or "",
+                     " · ".join(str(x) for x in (r.get("displayed_link"), r.get("date")) if x)))
+    other = len(data.get("organic_results") or []) - len(rows)
+    print(f"[来源] Google 搜索「{query}」（{gl}，经 Scrapeless）—— {len(rows)} 个 Reddit 帖子"
+          + (f"，另有 {other} 个非帖子结果已略" if other else "") + "；读帖：net.py reddit <帖子 URL>\n")
+    for i, (title, s_, link, snip, extra) in enumerate(rows, 1):
+        print(f"{i}. {title}\n   r/{s_}" + (f" · {extra}" if extra else "") + f"\n   链接：{link}\n   {snip}\n")
+    if not rows:
+        print("无结果：Google 前一页没有 Reddit 帖子，换个说法或去掉 --sub 再搜")
+
+
+def reddit(arg, sub=None, gl="us"):
+    if REDDIT_THREAD.match(arg):
+        reddit_thread(arg, gl.upper()); return
+    if arg.startswith("http"):
+        m = re.search(r"reddit\.com/r/([^/?#]+)", arg)
+        if not m:
+            print(f"读不到：{arg} 不是 Reddit 帖子或版块网址"); return
+        reddit_find("", m.group(1), gl); return
+    reddit_find(arg, sub, gl)
 
 
 PANTIP_TOPIC = re.compile(r"pantip\.com/topic/(\d+)")
@@ -560,7 +555,7 @@ if __name__ == "__main__":
     if cmd == "search":
         search(arg, opt("--gl", "sg"), opt("--hl", "en"))
     elif cmd == "reddit":
-        reddit(arg, opt("--sub", None), opt("--t", "all"), int(opt("--limit", "25")), "--proxy" in sys.argv)
+        reddit(arg, opt("--sub", None), opt("--gl", "us"))
     elif cmd == "pantip":
         pantip(arg, opt("--country", "TH").upper())
     elif cmd == "render":

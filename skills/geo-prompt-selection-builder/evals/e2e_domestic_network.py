@@ -10,7 +10,7 @@ DataForSEO 也连不上（最坏情况）。Scrapeless 走真实接口，会花�
   D1 net.py fetch 普通网页：来源写「跳过直连（境内模式），经 Scrapeless US 代理取得」，正文完整
   D2 net.py fetch --raw 短 JSON 接口（Google 自动补全，约 300 字符）经代理取到并放行
   D3 net.py fetch --raw Hacker News Algolia 接口：JSON 可解析、有 hits
-  D4 net.py reddit 搜索：直接回「读不到：境内模式…」；render：不起 Chrome，改经 Scrapeless 代理取（RTINGS）
+  D4 net.py reddit 搜索：经 Scrapeless 的 Google 搜索找到帖子（RSS 已停）；render：不起 Chrome，改经 Scrapeless 代理取（RTINGS）
   D5 net.py search：Scrapeless Google 搜索有编号结果
   D10 net.py pantip：Pantip 帖子评论经 Scrapeless JS 渲染取到（3.6.2）
   D6 collect_serp_signals.py 开境内模式：PAA 或相关搜索 > 0，自动补全 > 0，付费调用 = 2
@@ -18,7 +18,7 @@ DataForSEO 也连不上（最坏情况）。Scrapeless 走真实接口，会花�
   D7 对照：同一目录不开境内模式重跑（PAA 读缓存）→ 自动补全失败，证明是开关让它通的
   D8 runner prepare：开关打开时 TASK.md 带「## 境内模式」一节，关掉时没有
   D9 runner precollect（开发者与云基础设施行业）：搜索联想 ok；Hacker News 经代理采到；
-     Reddit RSS 记「境内模式」，取到的只能是帖子网页版（代理）；评价（DataForSEO）连不上只记失败，precollect 照常写完 summary.json
+     Reddit 经 Google 找帖、代理读帖（RSS 2026-11-13 已停）；评价（DataForSEO）连不上只记失败，precollect 照常写完 summary.json
 
   D11 每轮记账：Scrapeless 搜索、代理页、境内自动补全都计数，cost_report 按单价算出这一轮的钱
 
@@ -161,8 +161,8 @@ def main() -> int:
         rc, out_r, secs_r = run([NET, "reddit", "cloud gpu rental"], True, NET_CACHE_DIR=str(cache))
         rc2, out_c, secs_c = run([NET, "render", "https://www.rtings.com/headphones/reviews/best", "--country", "US"], True,
                                  timeout=300, NET_CACHE_DIR=str(cache))
-        check("D4 reddit 搜索直接回读不到；render 不起 Chrome、改经 Scrapeless 代理取到 RTINGS 正文（3.6.4）",
-              out_r.startswith("读不到：境内模式") and secs_r < 3
+        check("D4 reddit 搜索经 Google 找到帖子；render 不起 Chrome、改经 Scrapeless 代理取到 RTINGS 正文（3.6.4）",
+              out_r.startswith("[来源] Google 搜索") and "链接：https://www.reddit.com/r/" in out_r
               and "境内模式不用无头 Chrome，改经 Scrapeless US 代理取得" in out_c and "RTINGS" in out_c, f"{out_r[:120]} | {out_c[:160]}")
 
         # D10 Pantip（3.6.2）：境内模式经 Scrapeless JS 渲染取评论，不用本机 Chrome
@@ -228,7 +228,7 @@ def main() -> int:
               and (cats.get("搜索联想") or {}).get("status") == "ok" and (cats.get("搜索联想") or {}).get("rows", 0) > 0,
               f"rc={rc} {out[-300:]} {dump[:400]}")
         check("D9b Hacker News 经代理采到", hn_ok, json.dumps(by.get("hackernews"), ensure_ascii=False))
-        check("D9c Reddit：RSS 记境内模式；取到的话只能是网页版（代理）", (((rd.get("status") == "ok" and rd.get("proxy_pages")) or (rd.get("status") != "ok" and "境内模式" in json.dumps(rd, ensure_ascii=False)))),
+        check("D9c Reddit：境内模式经 Google 找帖、代理读帖，读到至少 1 帖", rd.get("status") == "ok" and bool(rd.get("threads_read")),
               json.dumps(rd, ensure_ascii=False))
         tp = by.get("trustpilot") or {}
         check("D9d DataForSEO 连不上只记失败", tp.get("status") not in (None, "ok"), json.dumps(tp, ensure_ascii=False))

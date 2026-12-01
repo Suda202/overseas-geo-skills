@@ -1,3 +1,35 @@
+## 3.25.1（2026-12-01）修三个 e2e 的 `_example` 位置；删掉 net.py 的 g2 子命令
+
+- 触发依据：Suda 2026-12-01「修这三个测试」；g2 子命令回不回退交我判断。
+- `evals/e2e_bundle.py`、`e2e_repair_loop.py`、`e2e_review_loop.py`：`_example()` 被粘贴到了错误位置（bundle 定义在调用之后；另两个落进了假 agent 脚本的字符串里），模块加载时报 `NameError`。三处都移到 `SKILL = ...` 之后、第一次调用之前。
+- `shared/scripts/net.py`：删掉 12-01 写到一半的 `g2` 子命令（`G2_VIEWS`、`G2_JS`、`_cdp`、`g2()`、说明行和命令分支）。理由：同日第二次跑就被 DataDome 全挡，G2 条款限制绕过反爬，G2 已改走 Bright Data 且只限线下；留着会被当成可用通道。删前有快照。
+- 回归：e2e_repair_loop 14/14、e2e_review_loop 14/14、e2e_bundle 7/7、e2e_precollect（见下）、check_skill_terms。
+
+## 3.25.0（2026-12-01）Reddit 改 Google 找帖 + 代理读帖（RSS 已停）
+
+- 触发依据：线上运行真实失败。2026-12-01 实测 `net.py reddit` 的搜索、版块、单帖 RSS 全部重定向到 rss.reddit.com 后 404；查社区反馈确认 Reddit 2026-11-13 停止 RSS（r/help 官方帖、NewsBlur 论坛、Yahoo Tech），公共 API 2027-03 关闭。Suda 同日要求「Reddit 通道增加走 Google 搜索、读帖走代理」并比较 Gemini 找帖的性价比。
+- `shared/scripts/net.py reddit`：给搜索词经 Scrapeless 的 Google 搜索找 reddit.com 帖子（`--sub` 限版块、`--gl` 市场），列标题、版块、评论数、摘要；给帖子 URL 经代理读网页版，新增主帖标题、正文、点赞、评论数、日期（`<shreddit-post>` 与 `slot="text-body"`）；缓存里是空壳或验证页时重取一次。删掉 RSS 代码和 `--t`、`--limit`；`--proxy` 仍接受但不再需要。`NET_REDDIT_MAX` 改数付费请求。
+- `scripts/precollect.py`：Reddit 渠道改两步（找帖 ≤2 次 + 读帖 ≤3 帖，共 ≤5 次付费）；需求信号「出处」带热度（帖子点赞与评论数、评论点赞）。`summary.json` 的 `proxy_pages` 改为 `threads_read`。
+- 文档：community-channels.md Reddit 行重写（含热度只作参考、找帖换 3–4 种说法）；online-runner.md、runner-ops.md、run_selection_mode.py 的境内模式与限量说明同步。
+- 找帖方式对比（行车记录仪美国 3 个主题，帖子逐条用代理打开核对）：Google 每主题 1 次 24 帖、加 3 种说法 85 帖全部切题，12 次约 ¥0.09；Gemini、Google AI Mode、Perplexity 联网各答 3 题（9 条答案约 ¥4.5）给出 66 个帖子链接，可读且切题 39 帖，0 个 Page not found，其余是空壳或验证页；与 Google 85 帖只重合 1 帖。经 360 网关调用的 gemini-4-hydrogen 没有联网，22 个链接里 3 个帖子 ID 指向无关版块（编造），不用。结论：找帖用 Google 多换说法，不用 AI 平台。
+- 回归：e2e_precollect 全部通过（1、12、13 按新流程改写）；check_skill_terms 通过、test_validate 56 passed、verify_workflow 53/53。e2e_bundle、e2e_repair_loop、e2e_review_loop 报 `NameError: _example`（函数在定义前被调用，三个文件 11-27 后没改过，和本次无关，未修）。e2e_domestic_network 的 D4、D9c 断言已改，未跑（真实付费）。改前有快照。
+
+## 3.24.0（2026-11-30）补竞品页面排名词与竞品付费词；AI 平台提示词样本降为参考
+
+- 触发依据：Suda 2026-11-30 审阅 Ethan Smith（Graphite）的需求研究方法（2026-01 Masters of Search 访谈、2026-10 Reforge《The AEO Playbook》、Graphite《How To Gather Real AI Prompts》），确认「两处都改」「AI Volume 只能参考」。属冻结协议允许的「扩词来源」格子。
+- `shared/scripts/collect_keyword_data.py` 新增 `ranked` 子命令（DataForSEO Labs ranked_keywords）：`--type organic` 取竞品页面或域名的自然排名词，`--type paid` 取竞品付费词；每个 target 1 次付费调用，按搜索量取前 `--limit`（默认 300）个；页面 URL 要和 DataForSEO 库里的写法一致，0 个词时打印提示。
+- signal-sources.md：搜索数据行与「每类数据怎么用」表加这条来源；排名词按竞品品类页取、不按整域名取（实测 garmin.com 整域名前 20 里有 dino game 等无关词，品类页 /c/wearables-smartwatches/ 575 个词全部切题）。
+- demand-side-signals.md「品牌方数据的偏差」：AI 平台真实提示词样本从「题面措辞的首选」改为只作参考，先核样本覆盖的国家、用户群和平台；AI Volume 不填月搜索量、不定档。signal-sources.md 第 87 行、shared/prompt-generation-principles.md 第 16 条同步。
+- community-channels.md：G2 通道更新。Suda 同日要求「G2 想个办法抓到」；实测 Scrapeless unlocker 开 JS 仍是 DataDome 挑战页，有界面的真 Chrome（临时 profile、远程调试）能读 slack 评价页 10 条完整正文，翻页被重定向回第 1 页；12-01 试做 `net.py g2` 子命令，HubSpot 取到 29 条后，Slack 全部 8 个视图被挡，加上 G2 条款限制绕过反爬，自建通道停做，改评估专用服务。
+- 不采纳：按传统搜索量 1/25 估 AI 量（依据是页面访问量之比，不是查询量之比）。
+- 回归：真实调用 7 次共约 0.09 美元（garmin.com organic/paid、品类页 organic、vantrue 两次 0 结果）；check_skill_terms、test_validate、verify_workflow（见下）。改前有快照。
+
+## 3.23.1（2026-11-30）平台名接受下划线、空格等写法
+
+- 触发依据：Suda 2026-11-30 反馈 GEO 侧传 `bing_ai_mode` 被拒（`unknown: ['bing_ai_mode']`），只认 `bingaimode`。
+- `run_selection_mode.py`：`parse_platforms` 按平台登记表的目录名、展示名和别名去掉大小写、空格、下划线、连字符后比对，统一转成采集目录名：`bing_ai_mode` / `Bing AI Mode` / `scraper.bing_ai_mode` → `bingaimode`，`ai_mode` / `Google AI Mode` → `aimode`。登记表里没有的名字照旧报错退出 2。
+- 回归：上述写法逐个核对；scripts 单测、e2e_bundle、e2e_repair_loop 通过。
+
 ## 3.23.0（2026-11-27）发现主题下限从 10 道改为 5 道
 
 - 触发依据：Suda 2026-11-18（DynamicPeers 选词）定「一个 topic 至少 5 道，不是只要 5 道，主要看重要性」「也不是主力人群就得塞满 10 道」；2026-11-27 审阅 skill 时 Suda 确认改进正文和 validator（「改 1–4 项」）。

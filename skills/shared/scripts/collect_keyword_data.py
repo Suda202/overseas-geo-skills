@@ -1,12 +1,17 @@
 """用 DataForSEO API 取 Google 关键词数据：月搜索量、长尾关键词建议、Google Trends、账户余额。
 
 售前选词工具和售后选词共用；销售通过选词工具调用，不需要 Semrush / Ahrefs 账号。
-四个子命令：
+五个子命令：
   balance   查账户余额（免费），也用来确认凭据可用。
   volume    给一批关键词查月搜索量（Google Ads 数据）。一次请求最多 1000 个词，按请求计费，
             不按词数计费；Google Ads 接口每分钟最多 12 次请求。
   suggest   给种子词取包含它的长尾关键词（DataForSEO Labs 关键词库），带月搜索量与搜索意图；
             每个种子词 1 次付费调用。
+  ranked    取竞品某个页面（或整个域名）在 Google 上的排名关键词：--type organic 是自然排名词，
+            --type paid 是付费广告词。每个 --target 1 次付费调用。给具体页面（品类页、落地页、对比页）
+            比给整个域名干净：整域名的词多是竞品博客和型号词。付费词是竞品愿意出钱买的需求，商业意图强。
+            只作需求存在的证据和措辞种子，不直接当题面
+            （geo-prompt-selection-builder/references/signal-sources.md → 搜索数据）。
   trends    比较同一品类 2–5 种叫法在目标市场的 Google Trends 相对热度，并按日历月看季节性；
             一次请求最多 5 个词，按请求计费。只有同一次请求里的词能互相比较（Trends 按请求内最高值
             归一到 100），所以一组叫法必须一次给齐。--queries 另给每个词各取一次相关查询（热门与飙升），
@@ -17,6 +22,8 @@
     python3 -I collect_keyword_data.py balance
     python3 -I collect_keyword_data.py volume "automatic litter box" "self cleaning litter box" --country us --lang en --out <目录>
     python3 -I collect_keyword_data.py suggest --seeds-file seeds.txt --country us --lang en --limit 50 --out <目录>
+    python3 -I collect_keyword_data.py ranked --target https://www.competitor.com/dash-cams/ --type organic --country us --lang en --out <目录>
+    python3 -I collect_keyword_data.py ranked --target competitor.com --type paid --country us --lang en --out <目录>
     python3 -I collect_keyword_data.py trends "automatic litter box" "self cleaning litter box" --country us --lang en --queries --out <目录>
 
 凭据依次读：环境变量 DATAFORSEO_LOGIN + DATAFORSEO_PASSWORD；macOS 钥匙串（服务名同上）。
@@ -71,6 +78,7 @@ GATEWAY = bool(os.environ.get("DATAFORSEO_BASE_URL", "").strip())
 SANDBOX = "https://sandbox.dataforseo.com/v3/"
 VOLUME_PATH = "keywords_data/google_ads/search_volume/live"
 SUGGEST_PATH = "dataforseo_labs/google/keyword_suggestions/live"
+RANKED_PATH = "dataforseo_labs/google/ranked_keywords/live"
 TRENDS_PATH = "keywords_data/google_trends/explore/live"
 TRENDS_FIELDS = ["keyword", "average", "rank", "peak_months", "weeks", "series"]
 TRENDS_QUERY_FIELDS = ["keyword", "kind", "query", "value"]
@@ -377,6 +385,57 @@ def run_suggest(r: Runner, seeds: list[str]):
     return rows
 
 
+def norm_target(t: str) -> str:
+    """DataForSEO 的 target：域名不带协议和 www.；页面要带 https://。"""
+    t = t.strip()
+    if "/" in t.split("://", 1)[-1].rstrip("/"):
+        return t if "://" in t else "https://" + t
+    t = t.split("://", 1)[-1].rstrip("/")
+    return t[4:] if t.startswith("www.") else t
+
+
+def run_ranked(r: Runner, targets: list[str]):
+    loc = r.location()
+    kind = r.args.type
+    label = "DataForSEO 竞品付费词" if kind == "paid" else "DataForSEO 竞品排名词"
+    rows = []
+    for raw_t in targets:
+        t = norm_target(raw_t)
+        task_in = {"target": t, **loc, "item_types": [kind], "limit": r.args.limit,
+                   "filters": [["keyword_data.keyword_info.search_volume", ">=", r.args.min_volume]],
+                   "order_by": ["keyword_data.keyword_info.search_volume,desc"]}
+        try:
+            data, cached = r.request(f"ranked-{kind}", RANKED_PATH, task_in)
+        except LookupError as e:
+            r.failed.append({"term": t, "error": str(e)})
+            continue
+        task = first_task(data)
+        if task.get("status_code") != 20000:
+            r.failed.append({"term": t, "error": f"{task.get('status_code')} {task.get('status_message')}"})
+            continue
+        result = (task.get("result") or [{}])[0] or {}
+        items = list(result.get("items") or [])
+        for item in items:
+            kd = item.get("keyword_data") or {}
+            info = kd.get("keyword_info") or {}
+            vol = info.get("search_volume")
+            serp = (item.get("ranked_serp_element") or {}).get("serp_item") or {}
+            rows.append({"keyword": kd.get("keyword") or "", "search_volume": vol if vol is not None else "",
+                         "tier": tier(vol), "monthly": monthly(info.get("monthly_searches")),
+                         "competition": info.get("competition_level") or "",
+                         "cpc": info.get("cpc") if info.get("cpc") is not None else "",
+                         "main_intent": (kd.get("search_intent_info") or {}).get("main_intent") or "",
+                         "seed": f"{t}（第 {serp.get('rank_absolute', '?')} 位，{serp.get('url') or ''}）",
+                         "source": label})
+        total = result.get("total_count")
+        print(f"{t}: {len(items)} 个关键词" + (f"（共 {total} 个，按搜索量取前 {r.args.limit}）" if total else "")
+              + ("（缓存）" if cached else ""))
+        if not items and "/" in t.split("://", 1)[-1]:
+            print("  页面级 0 个词：URL 要和 DataForSEO 库里的写法完全一致（协议、www、结尾斜杠），"
+                  "可先对域名跑一次，从结果「出处」里抄页面 URL")
+    return [x for x in rows if x["keyword"]]
+
+
 def write_outputs(r: Runner, rows: list[dict], command: str):
     args, today = r.args, datetime.date.today().isoformat()
     seen, signal_rows = set(), []
@@ -387,7 +446,7 @@ def write_outputs(r: Runner, rows: list[dict], command: str):
         seen.add(k)
         note = f"{row['source']}｜{args.country or args.location_code} {args.lang}"
         if row["seed"]:
-            note += f"｜种子词：{row['seed']}"
+            note += (f"｜竞品：{row['seed']}" if args.command == "ranked" else f"｜种子词：{row['seed']}")
         if row["search_volume"] == "":
             note += "｜无数据"
         s = dict.fromkeys(FIELDS, "")
@@ -524,9 +583,17 @@ def main() -> int:
     led.add_argument("--who", default="", help="只看这个人")
     led.add_argument("--include-sandbox", action="store_true", help="把沙盒调用也算进来")
     for name, help_text in (("volume", "查关键词月搜索量"), ("suggest", "取种子词的长尾关键词"),
+                            ("ranked", "取竞品页面或域名的自然排名词 / 付费词"),
                             ("trends", "比较几种叫法的 Google Trends 相对热度与季节性")):
         p = sub.add_parser(name, help=help_text)
-        p.add_argument("terms", nargs="*", help="关键词或种子词，可与 --file 合用")
+        p.add_argument("terms", nargs="*", help="关键词或种子词，可与 --file 合用"
+                       + ("；ranked 给竞品页面 URL 或域名，也可用 --target" if name == "ranked" else ""))
+        if name == "ranked":
+            p.add_argument("--target", action="append", default=[], help="竞品页面 URL 或域名，可给多次")
+            p.add_argument("--type", choices=["organic", "paid"], default="organic",
+                           help="organic 自然排名词（默认），paid 付费广告词")
+            p.add_argument("--limit", type=int, default=300, help="每个 target 按搜索量取前几个词，最大 1000")
+            p.add_argument("--min-volume", type=int, default=10, help="只要月搜索量不低于这个值的词")
         p.add_argument("--file", "--seeds-file", "--keywords-file", dest="file", help="每行一个词，# 开头为注释")
         p.add_argument("--country", default="", help="市场国家代码，如 us、sg、th、tw")
         p.add_argument("--location-code", type=int, help="直接给 DataForSEO location_code（覆盖 --country）")
@@ -561,7 +628,7 @@ def main() -> int:
             return 0
         if not args.country and not args.location_code:
             ap.error("要给 --country 或 --location-code")
-        terms = load_terms(args)
+        terms = load_terms(args) + [t for t in getattr(args, "target", []) if t]
         if not terms:
             ap.error("至少给一个关键词")
         r = Runner(args)
@@ -570,7 +637,10 @@ def main() -> int:
                 ap.error("trends 一次最多 5 个词：只有同一次请求里的词能互相比较，请分组后各跑一次")
             write_trends_outputs(r, *run_trends(r, terms))
             return 1 if r.stopped else 0
-        rows = run_volume(r, terms) if args.command == "volume" else run_suggest(r, terms)
+        if args.command == "ranked":
+            rows = run_ranked(r, terms)
+        else:
+            rows = run_volume(r, terms) if args.command == "volume" else run_suggest(r, terms)
         write_outputs(r, rows, args.command)
         return 1 if r.stopped else 0
     except (Fatal, LookupError) as e:

@@ -29,12 +29,12 @@ def write_json(path: Path, data: dict) -> None:
 
 def domestic() -> bool:
     """境内模式（3.5.1）：GEO_NET_DOMESTIC=1 时服务器只连得上 api.scrapeless.com（和 DataForSEO，如果放行了），
-    net.py 和 collect_serp_signals.py 不试直连、全部经 Scrapeless 代理，Reddit 和无头 Chrome 不发请求。"""
+    net.py 和 collect_serp_signals.py 不试直连、全部经 Scrapeless 代理，无头 Chrome 不起；Reddit 本来就全走 Scrapeless。"""
     return os.environ.get("GEO_NET_DOMESTIC", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def net_env(ws: Path) -> dict:
-    """net.py 的线上限量：Reddit RSS 约每分钟 1 次，是线上调研最慢的一环，默认每个工作目录最多 10 次联网请求。
+    """net.py 的线上限量：Reddit 每次找帖（Google 搜索）和读帖（网页版代理）都是 1 次付费请求，默认每个工作目录最多 10 次。
     缓存目录按工作目录隔离（3.1.0），代理页数和搜索次数才能按轮归集；代价是不同品牌 × 市场的运行之间不共享网页缓存。
     境内模式开关显式透传，不依赖子进程是否继承环境变量。"""
     env = {"NET_REDDIT_MAX": os.environ.get("NET_REDDIT_MAX", "10"),
@@ -52,8 +52,8 @@ def net_env(ws: Path) -> dict:
 
 PRECOLLECT_DIR = "research/precollect"
 PRECOLLECT_TIMEOUT = 6 * 60          # 每类上限
-PRECOLLECT_REDDIT_CAP = 5            # precollect 最多用这么多次 Reddit 联网请求，其余留给 agent
-PRECOLLECT_PROXY_PAGES = 2           # RSS 读不到时改读网页版（Scrapeless 代理，每帖 1 次付费请求）最多几个帖子
+PRECOLLECT_REDDIT_CAP = 5            # precollect 最多用这么多次 Reddit 付费请求（找帖 + 读帖），其余留给 agent
+PRECOLLECT_THREADS = 3               # 最多读几个帖子（每帖 1 次付费请求）
 REVIEW_DEPTH = 40                    # 每个竞品域名约 40 条 Trustpilot 评价（20 条一个计费单位）
 # 采集类别 = 采集脚本写进 signals.csv 的「来源类型」值（collect_serp_signals.py 写「搜索联想」、
 # collect_reviews.py 写「评价」，社区由本脚本按 net.py reddit 的输出写「社区」）
@@ -628,15 +628,17 @@ def _collect_community(ws: Path, terms: dict, market: str, locale: str, out: Pat
     return _run_channels(ws, "社区", terms, plan, market, locale, out, log)
 
 
-_REDDIT_HEAD = re.compile(r"^(\d+)\. \[(帖子|评论|版块)\] ?(.*)$")
-_REDDIT_META = re.compile(r"^   (.*?) · (\S*) · (\S*)\s*$")
-# 网页版（net.py reddit --proxy）多一个点赞数：作者 · 12 赞 · 日期 · 链接
+_REDDIT_HEAD = re.compile(r"^(\d+)\. \[(评论)\] ?(.*)$")
+_REDDIT_POST = re.compile(r"^\[帖子\] (.*)$")
+# 主帖：r/版块 · /u/作者 · 12 赞 · 34 条评论 · 日期
+_REDDIT_POST_META = re.compile(r"^   (r/\S+) · /u/(\S*) · (\S*) 赞 · (\S*) 条评论 · (\S*)\s*$")
+# 评论：/u/作者 · 12 赞 · 日期 · 链接
 _REDDIT_META_SCORE = re.compile(r"^   (.*?) · (\S*) 赞 · (\S*) · (\S*)\s*$")
-_SUBMITTED = re.compile(r"\s*submitted by\s+/u/\S+(\s+to\s+r/\S+)?\s*$")
+_REDDIT_FOUND = re.compile(r"^(\d+)\. (.*)$")
 
 
-def parse_reddit_output(text: str) -> tuple[list[dict], str]:
-    """解析 net.py reddit 的文本输出（每条：「n. [类别] 标题」、「   作者 · 日期 · 链接」、正文若干行）。
+def parse_reddit_output(text: str, url: str = "") -> tuple[list[dict], str]:
+    """解析 net.py reddit <帖子 URL> 的输出：「[帖子] 标题」+ 元数据行 + 正文，之后「n. [评论]」+「   作者 · N 赞 · 日期 · 链接」+ 正文。
     返回 (条目, 出错说明)；没有「[来源]」行就是没取到，出错说明取 net.py 打印的「读不到」那一行。"""
     if "[来源]" not in text:
         bad = [ln.strip() for ln in text.splitlines() if ln.strip().startswith("读不到")]
@@ -644,27 +646,50 @@ def parse_reddit_output(text: str) -> tuple[list[dict], str]:
     items: list[dict] = []
     cur: dict | None = None
     for line in text.splitlines():
-        m = _REDDIT_HEAD.match(line)
-        if m:
-            cur = {"kind": m.group(2), "title": m.group(3).strip(), "author": "", "date": "", "url": "", "score": "",
-                   "body": [], "meta": False}
+        mp, mc = _REDDIT_POST.match(line), _REDDIT_HEAD.match(line)
+        if mp or mc:
+            cur = {"kind": "帖子" if mp else "评论", "title": (mp.group(1) if mp else "").strip(), "author": "",
+                   "date": "", "url": url if mp else "", "score": "", "comments": "", "sub": "", "body": [], "meta": False}
             items.append(cur)
             continue
         if cur is None:
             continue
         if not cur["meta"]:
-            ms = _REDDIT_META_SCORE.match(line)
-            mm = None if ms else _REDDIT_META.match(line)
-            if ms:
-                cur.update(author=ms.group(1).strip(), score=ms.group(2), date=ms.group(3), url=ms.group(4), meta=True)
-            elif mm:
-                cur.update(author=mm.group(1).strip(), date=mm.group(2), url=mm.group(3), meta=True)
+            m = (_REDDIT_POST_META if cur["kind"] == "帖子" else _REDDIT_META_SCORE).match(line)
+            if m and cur["kind"] == "帖子":
+                cur.update(sub=m.group(1), author="/u/" + m.group(2), score=m.group(3), comments=m.group(4),
+                           date=m.group(5), meta=True)
+            elif m:
+                cur.update(author=m.group(1).strip(), score=m.group(2), date=m.group(3), url=m.group(4), meta=True)
             continue
         cur["body"].append(line[3:] if line.startswith("   ") else line)
     for it in items:
-        it["body"] = _SUBMITTED.sub("", "\n".join(it.pop("body")).strip()).strip()
+        it["body"] = "\n".join(it.pop("body")).strip()
         it.pop("meta")
     return items, ""
+
+
+def parse_reddit_search(text: str) -> tuple[list[dict], str]:
+    """解析 net.py reddit <搜索词> 的输出（Google 搜到的帖子）：「n. 标题」「   r/版块 · 补充」「   链接：URL」「   摘要」。"""
+    if "[来源]" not in text:
+        bad = [ln.strip() for ln in text.splitlines() if ln.strip().startswith("读不到")]
+        return [], (bad[-1] if bad else _last_line(text) or "net.py reddit 没有输出")
+    items: list[dict] = []
+    for line in text.splitlines():
+        m = _REDDIT_FOUND.match(line)
+        if m:
+            items.append({"title": m.group(2).strip(), "url": "", "snippet": "", "extra": ""})
+            continue
+        if not items:
+            continue
+        it, t = items[-1], line.strip()
+        if t.startswith("链接："):
+            it["url"] = t[3:].strip()
+        elif t.startswith("r/") and not it["url"]:
+            it["extra"] = t
+        elif t and it["url"]:
+            it["snippet"] = (it["snippet"] + " " + t).strip()
+    return [it for it in items if "/comments/" in it["url"]], ""
 
 
 def _thread_key(url: str) -> str:
@@ -678,6 +703,8 @@ def _subreddit(url: str) -> str:
 
 
 def _collect_reddit(ws: Path, terms: dict, plan: dict, out: Path, log: Path, budget: float) -> dict:
+    """Reddit 2026-11-13 停了 RSS：找帖经 Google 搜索（net.py reddit <词>），读帖经网页版代理（net.py reddit <帖子 URL>），
+    每次都是 1 次付费请求，precollect 最多用 PRECOLLECT_REDDIT_CAP 次，其余留给 agent。"""
     out.mkdir(parents=True, exist_ok=True)
     try:
         total_max = int(os.environ.get("NET_REDDIT_MAX", "10"))
@@ -689,6 +716,7 @@ def _collect_reddit(ws: Path, terms: dict, plan: dict, out: Path, log: Path, bud
     searches = 2 if share >= 5 else 1
     deadline = time.time() + budget
     net = str(_scripts_dir(ws) / "net.py")
+    gl = str(plan.get("market") or "US").lower()
     # 只用品类词搜，泛词（gpu、instances）会搜进无关版块（一家 GPU 云客户实测命中 r/godot 游戏渲染帖）。
     # 买家比较竞品的帖子最对口，先拿竞品名拼一条，再补一条品类推荐问法。
     comps = terms["competitors"][:3]
@@ -701,65 +729,40 @@ def _collect_reddit(ws: Path, terms: dict, plan: dict, out: Path, log: Path, bud
             problems.append(f"搜索「{q}」：时间用完")
             break
         calls += 1
-        rc, so, se = _run_script(ws, [net, "reddit", q, "--limit", "15"], deadline - time.time(), log)
-        items, err = parse_reddit_output(so)
-        if rc is None or err or not any(it["kind"] == "帖子" for it in items):
-            # Reddit 自己的搜索经代理也被拦、RSS 又 403 时（2026-11-11 本机两天都这样）用 Google 搜「reddit <词>」拿帖子链接
-            rss_why = "超时" if rc is None else (err or "没有帖子")
-            gl = str(plan.get("market") or "US").lower()
-            rc2, so2, se2 = _run_script(ws, [net, "search", f"reddit {q}", "--gl", gl, "--hl", "en"],
-                                        deadline - time.time(), log)
-            links = list(dict.fromkeys(m.group(1) for line in (so2 or "").splitlines()
-                                       if (m := _LINK.match(line)) and "/comments/" in m.group(1)))
-            # 标题和正文都没有，出处只有 URL；用 URL 里的版块名和标题 slug 判相关性
-            items = [{"kind": "帖子", "title": "", "author": "", "date": "", "url": u, "body": "",
-                      "from_search": True} for u in links]
-            if links:
-                problems.append(f"搜索「{q}」：RSS {rss_why}，改用 Google 搜到 {len(links)} 个帖子")
-            else:
-                problems.append(f"搜索「{q}」：RSS {rss_why}，Google 也没搜到帖子链接"
-                                f"（{'超时' if rc2 is None else _last_line(so2, se2)[:120] or '无结果'}）")
-                continue
+        rc, so, se = _run_script(ws, [net, "reddit", q, "--gl", gl], deadline - time.time(), log)
+        items, err = parse_reddit_search(so)
+        if rc is None or err or not items:
+            problems.append(f"搜索「{q}」：{'超时' if rc is None else err or 'Google 前一页没有 Reddit 帖子'}")
+            continue
         for it in items:
-            if it["kind"] != "帖子" or "/comments/" not in it["url"]:
-                continue
-            title = (it["title"] or re.sub(r"[-/_?=&]", " ", it["url"])).lower()
-            body = it["body"].lower()
+            title = it["title"].lower()
+            body = it["snippet"].lower()
             hit_words = {w for w in terms["category_words"] if w in title or w in body}
             hit_comps = {c for c in terms["competitors"] if c.lower() in title or c.lower() in body}
             score = sum(2 * (w in title) + (w in body) for w in hit_words) + 3 * len(hit_comps)
             key = _thread_key(it["url"])
-            # 至少提到一个竞品，或命中两个以上不同的品类词；只撞上一个泛词（gpu）不算相关。
-            # Google 搜出来的帖子只有 URL，主题相关性由 Google 的排序负责，撞上一个品类词就算
-            relevant = bool(hit_comps) or len(hit_words) >= 2 or (it.get("from_search") and bool(hit_words))
+            # 至少提到一个竞品，或命中两个以上不同的品类词；只撞上一个泛词（gpu）不算相关
+            relevant = bool(hit_comps) or len(hit_words) >= 2
             if relevant and (key not in candidates or candidates[key][0] < score):
                 candidates[key] = (score, it["url"], len(candidates))
-    picked = sorted(candidates.values(), key=lambda x: (-x[0], x[2]))[:min(3, share - calls)]
-    proxy_pages, proxy_used = PRECOLLECT_PROXY_PAGES, []
+    picked = sorted(candidates.values(), key=lambda x: (-x[0], x[2]))[:max(0, min(PRECOLLECT_THREADS, share - calls))]
+    skipped = len(candidates) - len(picked)
+    if skipped > 0:
+        problems.append(f"相关帖子 {len(candidates)} 个，付费额度只够读 {len(picked)} 个，其余 {skipped} 个没读")
+    read: list[str] = []
     rows: list[dict] = []
     for _, url, _ in picked:
         if time.time() >= deadline:
             problems.append(f"{url}：时间用完")
             break
         calls += 1
-        rc, so, se = _run_script(ws, [net, "reddit", url, "--limit", "40"], deadline - time.time(), log)
-        items, err = parse_reddit_output(so)
+        rc, so, se = _run_script(ws, [net, "reddit", url, "--gl", gl], deadline - time.time(), log)
+        items, err = parse_reddit_output(so, url)
         if rc is None or err or not items:
-            if proxy_pages > 0 and time.time() < deadline:
-                proxy_pages -= 1
-                reason = "超时" if rc is None else (err or "没有评论")
-                rc, so, se = _run_script(ws, [net, "reddit", url, "--proxy"], deadline - time.time(), log)
-                items, err = parse_reddit_output(so)
-                if rc is not None and not err and items:
-                    proxy_used.append(url)
-                    problems.append(f"{url}：RSS {reason}，改用网页版")
-                else:
-                    problems.append(f"{url}：RSS {reason}，网页版也失败（{'超时' if rc is None else err}）")
-                    continue
-            else:
-                problems.append(f"{url}：{'超时' if rc is None else err or '没有评论'}"
-                                + (f"；网页版额度已用完（{PRECOLLECT_PROXY_PAGES} 帖）" if proxy_pages <= 0 else ""))
-                continue
+            problems.append(f"{url}：{'超时' if rc is None else err or '没有帖子和评论'}")
+            continue
+        read.append(url)
+        sub = next((it["sub"] for it in items if it["kind"] == "帖子" and it["sub"]), _subreddit(url))
         comments = 0
         for it in items:
             is_post = it["kind"] == "帖子"
@@ -770,10 +773,12 @@ def _collect_reddit(ws: Path, terms: dict, plan: dict, out: Path, log: Path, bud
             text = (f"{it['title']}\n{it['body']}" if is_post else it["body"]).strip()
             if not text or text in ("[deleted]", "[removed]") or it["author"].endswith("/AutoModerator"):
                 continue
+            heat = (f"帖子 {it['score'] or '?'} 赞、{it['comments'] or '?'} 条评论" if is_post
+                    else f"{it['score'] or '?'} 赞")
             link = it["url"] or url
             row = dict.fromkeys(SIGNAL_FIELDS, "")
             row.update({"产品线": terms["product_line"], "来源类型": "社区", "原话": text[:3000],
-                        "出处": f"Reddit {_subreddit(link)} {it['date'] or '日期未知'}，{link}"})
+                        "出处": f"Reddit {sub} {it['date'] or '日期未知'}（{heat}），{link}"})
             rows.append(row)
     seen, uniq = set(), []
     for r in rows:
@@ -786,18 +791,18 @@ def _collect_reddit(ws: Path, terms: dict, plan: dict, out: Path, log: Path, bud
     _write_signals(out / "signals.csv", uniq)
     (out / "summary.json").write_text(json.dumps({"queries": queries, "threads": [u for _, u, _ in picked],
                                                   "reddit_calls": calls, "reddit_cap": share, "rows": len(uniq),
-                                                  "proxy_pages": proxy_used, "proxy_note": "网页版评论只有顶层、没有折叠回复和主帖正文",
-                                                  "problems": problems}, ensure_ascii=False, indent=1) + "\n",
-                                      encoding="utf-8")
-    note = f"Reddit 请求 {calls} 次（precollect 上限 {share}）" + (f"，网页版 {len(proxy_used)} 帖" if proxy_used else "")
+                                                  "threads_read": read, "note": "找帖经 Google 搜索、读帖经网页版代理，每次 1 次付费；"
+                                                  "网页版评论只有顶层、没有折叠回复", "problems": problems},
+                                                 ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    note = f"Reddit 付费请求 {calls} 次（precollect 上限 {share}），读了 {len(read)} 帖"
     if uniq:
         return {"status": "ok", "reason": note + (f"；部分失败：{'；'.join(problems)[:800]}" if problems else ""),
-                "rows": len(uniq), "proxy_pages": proxy_used}
+                "rows": len(uniq), "threads_read": read}
     if not picked and not problems:
-        why = f"搜索 {', '.join(queries)} 没有标题或正文含品类词、竞品名的帖子"
+        why = f"搜索 {', '.join(queries)} 没有标题或摘要含品类词、竞品名的帖子"
     else:
         why = "；".join(problems)[:400] or "帖子读到了但没有可用正文"
-    return {"status": "failed", "reason": f"{note}；{why}"[:800], "rows": 0, "proxy_pages": proxy_used}
+    return {"status": "failed", "reason": f"{note}；{why}"[:800], "rows": 0, "threads_read": read}
 
 
 def _relevant(text: str, terms: dict) -> bool:

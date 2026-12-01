@@ -18,7 +18,7 @@
 | `SCRAPELESS_BASE_URL`、`DATAFORSEO_BASE_URL`、`GEO_GATEWAY_HEADERS` | 否 | 接平台网关，见下「接平台网关」 |
 | `DATAFORSEO_WHO`、`DATAFORSEO_CASE` | 否 | 记账用：发起人姓名、客户；没传时记「线上选词（未传调用人）」和「品牌 市场」 |
 | `DATAFORSEO_LEDGER` | 否 | DataForSEO 流水位置，默认 `~/.dataforseo/ledger.jsonl` |
-| `NET_REDDIT_MAX` | 否 | 每个工作目录 Reddit 请求上限，默认 10 |
+| `NET_REDDIT_MAX` | 否 | 每个工作目录 Reddit 付费请求上限（找帖 + 读帖），默认 10 |
 | `GEO_INDUSTRY_KB` | 建议设 | 行业知识档案的持久化目录。第一次运行时从随 skill 发布的档案（`references/industry-knowledge/`）复制一份，之后每个客户跑完在这里积累；每次运行前拷进工作目录给 agent 读。不设就写在 skill 目录里，重新部署会丢 |
 
 产物、退出码和全部参数见 `scripts/run_selection_mode.py` 开头说明；交给线上的是 `out/upload/*.csv`（5 字段），结果摘要在 `out/result.json`。
@@ -61,7 +61,7 @@
 
 - `net.py fetch` 不试直连、不试 Wayback，每个页面直接经 Scrapeless 目标国代理取，每页付费一次，缓存命中不付；代理偶发失败自动多试一次。正常的短页面和接口返回的 JSON 照常放行。
 - `collect_serp_signals.py` 的自动补全改经 Scrapeless 代理取，每个种子词多付费一次。
-- Reddit 的 RSS（搜索、版块）连不上，`net.py reddit <搜索词>` 直接回「读不到：境内模式…」；帖子网页版经 Scrapeless 代理取得到（`net.py reddit <帖子 URL> --proxy`，每帖付费 1 次，只有顶层评论），帖子链接先用 `net.py search` 搜。`net.py render` 不起无头 Chrome，改经 Scrapeless 代理不开 JS 取（本机没装 Chrome 时也一样）：RTINGS 能取到，GlobalSources 被 AWS WAF 拦、取不到就记失败、agent 写进「未覆盖来源」。Pantip 帖子用 `net.py pantip <帖子 URL> --country TH`，经 Scrapeless 网页代理 v2 的 JS 渲染取评论（每帖付费 1 次），precollect 的 Pantip 渠道已经改用它。
+- Reddit 本来就全走 Scrapeless（找帖经 Google 搜索、读帖经代理，RSS 2026-11-13 已停），境内模式照常可用。`net.py render` 不起无头 Chrome，改经 Scrapeless 代理不开 JS 取（本机没装 Chrome 时也一样）：RTINGS 能取到，GlobalSources 被 AWS WAF 拦、取不到就记失败、agent 写进「未覆盖来源」。Pantip 帖子用 `net.py pantip <帖子 URL> --country TH`，经 Scrapeless 网页代理 v2 的 JS 渲染取评论（每帖付费 1 次），precollect 的 Pantip 渠道已经改用它。
 - runner 把开关透传给所有子进程，并在 `TASK.md` 末尾加一节「境内模式」，告诉 agent 哪些来源不用试。
 
 本地验证跑 `python3 evals/e2e_domestic_network.py`：用死端口代理模拟「只连得上 Scrapeless」，真实调用 Scrapeless 约 20 次，会付费。部署到服务器后，先确认两个地址能连上：`curl -s -o /dev/null -w '%{http_code}\n' https://api.scrapeless.com`、`curl -s -o /dev/null -w '%{http_code}\n' https://api.dataforseo.com`，返回任意 HTTP 状态码就是通的，`000` 是不通。

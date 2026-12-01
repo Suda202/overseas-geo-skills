@@ -63,7 +63,7 @@ agent 两种接法：
                     TASK_FILE 指向工作目录和任务说明；命令结束后应已写出 out/bank.json。审核轮 TASK_FILE
                     指向 REVIEW.md（或 REVIEW-<n>.md），应写出 out/review.json；模型由宿主定。
 调研要用的密钥照常放环境变量：SCRAPELESS_API_KEY、DATAFORSEO_LOGIN、DATAFORSEO_PASSWORD。
-Reddit 限量：agent 里的 net.py reddit 每个工作目录最多 NET_REDDIT_MAX 次联网请求（默认 10，约 10 分钟），
+Reddit 限量：agent 里的 net.py reddit 每个工作目录最多 NET_REDDIT_MAX 次付费请求（找帖 + 读帖，默认 10），
 计数在 logs/reddit_calls；宿主可用同名环境变量改。
 DataForSEO 按人记账：宿主把发起这次选词的同事姓名放进 DATAFORSEO_WHO；没传时记成「线上选词（未传调用人）」。
 DATAFORSEO_CASE 没传时自动填「品牌 市场」。流水在服务端 ~/.dataforseo/ledger.jsonl（DATAFORSEO_LEDGER 可改），
@@ -170,16 +170,28 @@ IGNORE = shutil.ignore_patterns(".snapshots", "__pycache__", ".pytest_cache", "*
                                 "tbl*.ndjson", "tbl*.manifest.json", "tpl_*.manifest.json")
 DEFAULT_TIMEOUT = 120 * 60
 # 平台清单取 geo-metrics 平台登记表（core platforms.py），与采集程序的 --platforms all 同一份
-def _known_platforms() -> set[str]:
+def _squash_platform(name: str) -> str:
+    """平台名去掉大小写、空格、下划线、连字符和点：bing_ai_mode、Bing AI Mode、bingaimode 都成 bingaimode。"""
+    return "".join(ch for ch in name.casefold() if ch.isalnum())
+
+
+def _platform_registry():
     import importlib.util as _ilu
     path = Path(__file__).resolve().parents[2] / "geo-metrics" / "scripts" / "geo_presales_core" / "platforms.py"
     spec = _ilu.spec_from_file_location("_geo_platforms", path)
     mod = _ilu.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return set(mod.ALL_PLATFORM_DIRS)
+    return mod.PLATFORM_REGISTRY
 
 
-KNOWN_PLATFORMS = _known_platforms()
+_REGISTRY = _platform_registry()
+KNOWN_PLATFORMS = {p["dir"] for p in _REGISTRY}
+# 调用方（GEO 后端、飞书表头）的写法 → 采集目录名。按登记表的目录名、展示名和别名去掉分隔符后比对，
+# 所以 bing_ai_mode / Bing AI Mode → bingaimode、ai_mode / Google AI Mode → aimode。
+PLATFORM_LOOKUP = {}
+for _p in _REGISTRY:
+    for _name in (_p["dir"], _p["label"], *_p["aliases"]):
+        PLATFORM_LOOKUP.setdefault(_squash_platform(_name), _p["dir"])
 
 TASK = """你在一个无人值守的流水线里，没有人会回答问题。遇到歧义按最合理的判断继续，把假设写进 `out/notes.md`。
 
@@ -355,8 +367,8 @@ def load_normalizer():
 
 
 def parse_platforms(raw: str) -> tuple[list[str], list[str]]:
-    names = [p.strip().removeprefix("scraper.").casefold() for p in raw.split(",") if p.strip()]
-    names = list(dict.fromkeys(names))
+    raw_names = [p.strip().removeprefix("scraper.") for p in raw.split(",") if p.strip()]
+    names = list(dict.fromkeys(PLATFORM_LOOKUP.get(_squash_platform(n), n.casefold()) for n in raw_names))
     return names, [n for n in names if n not in KNOWN_PLATFORMS]
 
 
@@ -432,7 +444,7 @@ def prepare(case_path: Path, market: str, platforms: str, ws: Path, task_file: P
 DOMESTIC_NOTE = """
 ## 境内模式
 
-这台服务器没有海外直连（`GEO_NET_DOMESTIC=1`）：`net.py fetch` 全部经 Scrapeless 代理取，每页付费，缓存命中不付；`net.py reddit` 搜索不发请求、直接回「读不到」，不要重试；`net.py render` 改经 Scrapeless 代理不开 JS 取；Reddit 帖子用 `net.py search` 搜出链接后 `net.py reddit <帖子 URL> --proxy` 取网页版（每帖付费 1 次），Pantip 帖子照常用 `net.py pantip`（经 Scrapeless 渲染，每帖付费 1 次），其余要渲染的站点写进 `notes.md`「未覆盖来源」，注明「境内模式」。`collect_reviews.py`、`collect_keyword_data.py` 走 DataForSEO，报连接失败时同样记进未覆盖来源，不另找办法。
+这台服务器没有海外直连（`GEO_NET_DOMESTIC=1`）：`net.py fetch` 全部经 Scrapeless 代理取，每页付费，缓存命中不付；`net.py render` 改经 Scrapeless 代理不开 JS 取；Reddit 照常用 `net.py reddit <词>` 找帖、`net.py reddit <帖子 URL>` 读帖（都经 Scrapeless，每次付费 1 次），Pantip 帖子照常用 `net.py pantip`（经 Scrapeless 渲染，每帖付费 1 次），其余要渲染的站点写进 `notes.md`「未覆盖来源」，注明「境内模式」。`collect_reviews.py`、`collect_keyword_data.py` 走 DataForSEO，报连接失败时同样记进未覆盖来源，不另找办法。
 """
 
 

@@ -17,7 +17,7 @@
 
 | 站点 | 通道 | 能拿到什么 | 备注 |
 |---|---|---|---|
-| Reddit | `net.py reddit <版块/帖子 URL 或搜索词> [--sub 版块]`（RSS 直连，免费） | 版块最新帖、全站搜索、版内搜索、单帖加评论（实测 1 帖 + 46 条评论） | **两步取**：给搜索词只返回主帖，评论要再给单帖 URL 才有。先搜出帖子 URL，挑最相关的 3–5 帖逐帖读评论（2026-11-10 一次调研只搜不读帖，评论层一条没拿到）。未登录约每分钟 1 次，脚本按 `x-ratelimit-reset` 自动等待，不要并发；评论是扁平列表，没有楼层和点赞数。`.json`、old.reddit、无头 Chrome、PullPush、Wayback 都不通。**RSS 返回 403 时改读网页版**：`net.py reddit <帖子 URL> --proxy`（Scrapeless 代理，每帖 1 次付费），从 `<shreddit-comment>` 解析作者、点赞、日期、单条链接和正文，一帖约 20–25 条顶层评论；折叠的「N more replies」和主帖正文取不到。Reddit 自己的搜索页经代理也被拦（返回 blocked），帖子链接先用 `net.py search "reddit <词>"` 搜。2026-11-11 本机两天 RSS 全部 403，网页版可用 |
+| Reddit | `net.py reddit <搜索词> [--sub 版块] [--gl 市场]` 找帖；`net.py reddit <帖子 URL>` 读帖 | 找帖：Google 搜到的 reddit.com 帖子（标题、版块、评论数、摘要）；读帖：主帖标题与正文、点赞、评论数、日期，约 20–25 条顶层评论（作者、点赞、日期、单条链接、正文） | **Reddit 2026-11-13 停了 RSS**（官方公告，公共 API 2027-03 关闭），本机实测全部 404。现在两步都付费：找帖经 Scrapeless 的 Google 搜索（每次 1 调用），读帖经 Scrapeless 代理取网页版（每帖 1 次）。Reddit 自己的搜索页、`.json`、old.reddit、无头 Chrome、PullPush 都不通。**找帖换 3–4 种说法各搜一次**：2026-12-01 行车记录仪 3 个主题实测，每主题 1 次 Google 搜到 24 帖，再各加 3 种说法到 85 帖、全部切题；同一主题让 Gemini、Google AI Mode、Perplexity（联网）各答一次，可读的 39 帖和 Google 的 85 帖只重合 1 帖，单价贵约 100 倍，所以不用 AI 平台找帖。挑最相关的 3–5 帖逐帖读（只搜不读拿不到评论层）。少数帖子网页版只回空壳或人机验证页，脚本对缓存的空页重取一次，仍读不到的记进未覆盖来源。热度：找帖结果的评论数、读帖的点赞和评论数写进需求信号「出处」，只作主题优先级依据的参考，不排序 |
 | Hacker News | `https://hn.algolia.com/api/v1/search?query=<词>&tags=comment` 与 `/api/v1/items/<id>`（直连 JSON，免费） | 评论全文、作者、时间；按 id 可逐条核对原话 | 开发者、AI 基础设施类品类的买家讨论多在这里（2026-11-10 一个 GPU 云客户拿到约 30 条相关评论，含具体卡型的租价）。出处写 `https://news.ycombinator.com/item?id=<id>` |
 | Facebook 公开群 | `net.py fetch <帖子URL> --country SG --proxy --raw` | 帖子正文和大部分评论（8 条拿到 6 条） | 直连返回 400 登录页，必须加 `--proxy`。正文在内嵌 JSON 的 `message.text`，评论在 `body.text`，要去重。群首页只显示 2 帖、品牌主页 1 帖，翻不了页。不经过 Suda 的账号 |
 | Google 地图评价 | `collect_reviews.py google-maps "<店名 分店 城市>" --country sg --lang en --match <品牌>`，或给 `place_id:<ID>` | 评价原文、星级、日期、单条评价链接；每 10 条计一次费（单价见 signal-sources.md） | 搜索词可能落到别的分店，脚本打印匹配到的商家名，`--match` 不符就记失败（这一次照样计费）；`--sort lowest` 先取差评找决策摩擦；只打星没写字的评价不收（新加坡一家店 20 条里有 8 条）；外语评价取原文不取机翻。Scrapeless 的地图采集器已下线（15002），无头 Chrome 只看到受限版页面，都不能用 |
@@ -32,7 +32,7 @@
 
 | 行业 | 直连 | 无头 Chrome | 只有 Scrapeless | 不通 |
 |---|---|---|---|---|
-| B2B 软件 | LinkedIn 公开页 | — | TrustRadius、Capterra（`net.py fetch` 直连 403、自动走代理后拿到完整评价，前提是产品在站上有档案，先用站内搜索确认） | G2（DataDome，代理和无头 Chrome 都挡，只有 Wayback 精确时间戳的旧快照能读，不适合当监测来源）、Gartner Peer Insights |
+| B2B 软件 | LinkedIn 公开页 | — | TrustRadius、Capterra（`net.py fetch` 直连 403、自动走代理后拿到完整评价，前提是产品在站上有档案，先用站内搜索确认） | G2（DataDome：代理、Scrapeless unlocker 开 JS、无头 Chrome 都挡；2026-11-30 至 12-01 实测有界面的真 Chrome 用临时 profile 时好时坏：一次能读 10 条完整评价、换排序和星级筛选能取到不同的 10 条，同日再跑全部被挡；`?page=N` 被重定向回第 1 页。G2 使用条款限制未授权的自动化采集和绕过反爬，自建通道不作正式来源；要批量取 G2 评价先评估 Bright Data、Apify 等专用服务或 G2 官方 API，接入前确认数据授权）、Gartner Peer Insights |
 | B2B 服务与代理 | Sortlist | — | Clutch、DesignRush | — |
 | 工业品 | Alibaba | Global Sources | Made-in-China | ThomasNet |
 | 医疗器械 | FDA MAUDE、COPD360social | — | — | — |
