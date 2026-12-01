@@ -84,7 +84,7 @@ python3 scripts/run_pipeline.py \
 | 阶段 3b Claim 抽取 | `geo-metrics`（references/sentiment.md） | 按 Claim 层契约逐单元拆原子 Claim；拿不准的进 review-queue 交 Suda 裁决 |
 | 阶段 3d / 3f 两趟聚类 | `geo-metrics`（references/sentiment.md） | claim→attribute、attribute→theme；维度优先于极性，theme 必须中性；输入是去重清单，同一 claim 只判一次 |
 | 阶段 4 译文未齐 | 翻译（语义工作，派 haiku 子代理即可） | 按批次翻成 `<批次>-zh.json`：保留 markdown 结构、品牌名与型号留英文、URL 与数值原样、不增删内容、每翻完一条立即落盘。译文必做，报告是给中文读者看的 |
-| 阶段 5d 缺诊断（售前诊断报告必做） | `geo-gap-diagnosis`（references/diagnosis-writing.md） | 抓官网（`facts_draft.py crawl`）、页面缺口（`page_gap.py`）、可改变性（geo-monitoring `changeability_domains.py`）；有客户官网 SEO 诊断报告的先读一遍；`diagnosis_materials.py` 汇总素材后按写法规范写 `diagnosis.json`，重跑时加 `--diagnosis`。缺了流水线暂停，不出报告；确实不出加 `--allow-missing-diagnosis "<理由>"` |
+| 阶段 5d 缺诊断（售前诊断报告必做） | `geo-gap-diagnosis`（references/diagnosis-writing.md） | 抓官网（`facts_draft.py crawl`）、页面缺口（`page_gap.py`）、只改官网的障碍读数（geo-monitoring `changeability_domains.py`，优化难度用）；有客户官网 SEO 诊断报告的先读一遍；`diagnosis_materials.py` 汇总素材后按写法规范写 `diagnosis.json`，重跑时加 `--diagnosis`。缺了流水线暂停，不出报告；确实不出加 `--allow-missing-diagnosis "<理由>"` |
 | 阶段 6 渲染完成 | 浏览器验证 | 逐个切换国家、平台、主题，确认各模块有数、无空白、无变形；判据见 report-builder 的渲染规范 |
 
 阶段 3 的机器工序（3a 抽取、3c/3e 去重清单、3g 回装、3h 统计、3i 接入）由脚本自动跑，不需要分派。3h 和 3i 的正向占比都调 `geo-metrics` 的 `geo_presales_core/sentiment.py`，只有这一份计算。

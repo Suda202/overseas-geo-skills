@@ -38,4 +38,6 @@
 | pagegap/ | pages/（正文缓存）、page_gap.json、page_gap.csv | 被引第三方页面的抓取与缺口判定 |
 | facts-draft/ | pages.json、pages/、batches/、extracted/（模型交回）、facts-rejected.jsonl、facts-draft.csv | 官网事实抽取与品牌方确认表（`facts_draft.py`，判据 facts-extraction.md） |
 | trace/ | trace.json、trace.csv、cited/（被引页面缓存） | 每条事实错误的出处与片段（`trace_errors.py`） |
-| difficulty/ | prompts.csv、topics.csv、difficulty.md、difficulty.json | 每道提示词、每个主题的竞争难度与优化难度（diagnosis-rules.md 第 8 节），可单独在试跑后跑 |
+| difficulty/ | prompts.csv、topics.csv、difficulty.md、difficulty.json | 每道提示词、每个主题的优化难度（竞争情况作依据）（diagnosis-rules.md 第 8 节），可单独在试跑后跑 |
+| touched/ | touched-draft.csv、articles.csv | 文章 URL → 每题补没补内容的草稿（article_touch.py），「待判」由 Agent 复核后存成 touched.csv |
+| backtest/ | backtest.md、backtest.json、rows.csv；另追加 evals/backtest-ledger.csv | 难度回测：基线判的档位对照复测涨幅（diagnosis-rules.md 第 8.6 节），有复测时跑 |

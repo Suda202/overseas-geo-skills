@@ -7,10 +7,10 @@
   2. 脚注行（[数字]: ...）和 <img ...> 标签被当成正文 —— 品牌名会从引用清单、图片说明里被抓进
      「AI 对品牌的原话」，分析师会引用一句 AI 根本没说过的话。
   3. 题面里已有的词被算成「新增限定词」—— 新增限定词就失去意义，看不出 AI 在题面之外加了什么条件。
-  4. 没给 --pagegap / --changeability 时崩溃，或仍然输出对应字段 —— 下游会读出空洞的缺口与可改变性。
+  4. 没给 --pagegap / --changeability 时崩溃，或仍然输出对应字段 —— 下游会读出空洞的缺口与障碍读数。
   5. 旧名出现在检索词里、但回答正文没提品牌时，target_in_answer 被写成 True —— 会把「AI 搜索时想到旧名、
      回答里没提」误读成「回答提到了」。
-  6. 每题读数、页面被引次数、可改变性原因前缀汇总错（跨回答/跨题累加、空 suggested 不记「不适用」）。
+  6. 每题读数、页面被引次数、障碍原因汇总错（跨回答/跨题累加、点名题不记「不适用」）。
 
 用假品牌（Veyra / Lumo）和 2 道题、4 条回答的假数据跑通，断言以上各点，最后打印 PASS 行数。
 
@@ -102,9 +102,9 @@ PAGE_GAP_CSV = (
 )
 
 CHANGEABILITY_CSV = (
-    "question_id,prompt_type,suggested,reason\n"
-    "T-01,discovery,高,高（官网差距）：竞品官网在 67% 的回答里被引\n"
-    "T-02,evaluation,,\n"
+    "question_id,prompt_type,barrier,step,reason\n"
+    "T-01,discovery,无障碍,官网差距,竞品官网在 67% 的回答里被引\n"
+    "T-02,evaluation,不适用,不适用,\n"
 )
 
 
@@ -206,11 +206,11 @@ def main() -> int:
               topic.get("page_gaps"))
         check("缺口页带被引次数与竞品数", topic.get("gap_pages") == [["https://comp.example/a", 2, 4]],
               topic.get("gap_pages"))
-        check("可改变性计数，空 suggested 记不适用",
-              topic.get("changeability") == {"高": 1, "中": 0, "低": 0, "不适用": 1},
+        check("只改官网的障碍计数",
+              topic.get("changeability") == {"障碍": 0, "无障碍": 1, "未判": 0, "不适用": 1},
               topic.get("changeability"))
-        check("原因取冒号前前缀",
-              topic.get("changeability_reasons") == [["高（官网差距）", 1]],
+        check("原因按 step 计数",
+              topic.get("changeability_reasons") == [["官网差距", 1]],
               topic.get("changeability_reasons"))
 
         # 推荐类检索词里的品牌

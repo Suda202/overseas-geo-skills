@@ -141,7 +141,7 @@ def main(argv=None) -> int:
             r["对照题组"] = ("、".join(ctrl[:5]) + ("…" if len(ctrl) > 5 else "")) if ctrl \
                 else "无可比对照（结论按方向性写）"
     order = {"测试": 0, "先补研究": 1, "观察": 2, "守住": 3, "转产品": 4, "暂不做": 5, "不适用": 6}
-    rows.sort(key=lambda r: (order.get(r["决定"], 9), PRIO_RANK.get(r["业务优先级"], 2), r["_pattern"], r["题号"]))
+    rows.sort(key=lambda r: (order.get(r["决定"], 9), PRIO_RANK.get(r["业务优先级"], 2), r["题号"]))
     for i, r in enumerate(rows, 1):
         r["机会编号"] = f"O-{i:03d}"
 
@@ -191,23 +191,10 @@ def base_row(q, pooled, share, codes):
         "推荐分布": "、".join(f"{c} {n}" for c, n in codes.most_common()) if codes else "未标注",
         "过门情况": "", "断点": "", "主原因（假设）": "", "证据": "", "证据强度": "", "次要发现": "", "决定": "",
         "载体": "", "缺口": "", "信息怎么变好（候选）": "", "最接近的现有页面（候选，需人确认）": "",
-        "主指标": "", "对照题组": "", "最早复测": "", "负责方": "", "_pattern": 9,
+        "主指标": "", "对照题组": "", "最早复测": "", "负责方": "",
         "分平台读数": "；".join(f"{p} 提及 {pct(v['target_mention'])}、官网被引 {pct(v['official_cited'])}（{v['n']} 条）"
                             for p, v in q["platforms"].items() if p != "合并"),
     }
-
-
-def pattern_rank(t, lead):
-    """沿用 geo-monitoring references/changeability-and-order.md 的优化顺序：部分出现仍落后 → 竞品领先 → 无品牌点名 → 已打平。"""
-    if t is None or lead is None:
-        return 5
-    if t > 0.2 and lead - t >= 0.3:
-        return 0
-    if t <= 0.2 and lead - t >= 0.3:
-        return 1
-    if t <= 0.2:
-        return 2
-    return 3
 
 
 def diagnose_question(q, pooled, group, labels, fact_errors, pg, pg_pages, cons, crawl, official_seen, target, P):
@@ -217,7 +204,6 @@ def diagnose_question(q, pooled, group, labels, fact_errors, pg, pg_pages, cons,
     n = pooled["n"]
     t = rate(pooled["target_mention"])
     lead = rate(pooled.get("leader_mention"))
-    r["_pattern"] = pattern_rank(t, lead)
     q_fe = [fe for fe in fact_errors if fe.get("question_id") == q["question_id"]]
     fe_answers = len({fe["answer_id"] for fe in q_fe})
     secondary = []
@@ -414,14 +400,14 @@ def category_row(r, q, pooled, pg, P):
                     **{"信息怎么变好（候选）": "官网写如实的品类对照页（本品和该品类各适合谁、能替代到什么程度）；"
                                          "请已提到本品的被引页面补可核实的替代说明"},
                     主指标="本品作为替代选项的提及率", 最早复测="30–60 天", 负责方="内容团队 + 渠道 / PR",
-                    次要发现="预期放低：目标是作为替代选项被提到，不是赢过该品类的领先品牌", _pattern=3)
+                    次要发现="预期放低：目标是作为替代选项被提到，不是赢过该品类的领先品牌")
     return dict(r, 断点="品类错位", 决定="先补研究",
                 **{"主原因（假设）": "AI 按别的品类作答"},
                 证据=head + "；被引页面里没有提到本品的",
                 证据强度="待人确认替代路径",
                 次要发现="先判本品能不能真的替代这个品类（服务路径，见选词 selection-rules 第 3 步）："
                         "能替代 → 转测试，做官网品类对照页并争取进入被引的对照或榜单页；不能替代 → 回选词，改为只监测或删题。"
-                        "不改题面：题是真实买家问法", _pattern=5)
+                        "不改题面：题是真实买家问法")
 
 
 def source_kind(host: str) -> str:
@@ -504,7 +490,7 @@ def citation_row(r, q, pooled, group, crawl, official_seen, P):
                 缺口=f"{q['question_id']}（{q['prompt_type']}）：官网被引 {pct(ow, n)}，被引最多的非机构来源 {top} {pct(lw, n)}",
                 次要发现=r.get("次要发现", ""),
                 **{"信息怎么变好（候选）": action + f"；对照 {top} 被引页面的结构和事实写", "最接近的现有页面（候选，需人确认）": cands},
-                主指标="官网被引率" if bp == 4 else metric, 最早复测=retest, 负责方="内容团队", _pattern=4)
+                主指标="官网被引率" if bp == 4 else metric, 最早复测=retest, 负责方="内容团队")
 
 
 def sku_rows(data, by_q, pg_rows, pg_pages, P):
@@ -534,7 +520,7 @@ def sku_rows(data, by_q, pg_rows, pg_pages, P):
              "过门情况": "", "断点": "", "主原因（假设）": "", "证据": "", "证据强度": "", "次要发现": detail, "决定": "",
              "载体": "", "缺口": f"{len(qs)} 道适配题合并：品牌 {pct(brand, n)}，{sku} {pct(seen, n)}",
              "信息怎么变好（候选）": "", "最接近的现有页面（候选，需人确认）": "", "主指标": "", "对照题组": "",
-             "最早复测": "", "负责方": "", "_pattern": 0}
+             "最早复测": "", "负责方": ""}
         allq = summary.get(sku) or {}
         if allq:
             un = allq.get("不点名题", {})
@@ -620,7 +606,7 @@ def accuracy_rows(fact_errors, data, P, trace=None):
             "缺口": f"{len(answers)} 条回答在 {len(qs)} 道题里写错 {basis}", "信息怎么变好（候选）": tf["信息怎么变好（候选）"],
             "最接近的现有页面（候选，需人确认）": tf["最接近的现有页面（候选，需人确认）"], "主指标": BP_TEXT[8][3],
             "对照题组": "", "最早复测": BP_TEXT[8][4],
-            "负责方": "内容团队 + 品牌方", "_pattern": -1,
+            "负责方": "内容团队 + 品牌方",
         })
     return rows
 

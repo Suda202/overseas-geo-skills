@@ -43,7 +43,7 @@
 | `multi_label_suffixes` | 必须已在 geo-metrics core 的 `COMMON_MULTI_LABEL_SUFFIXES` 里，不在就停 |
 | `domain_categories` | 只做核对：和 geo-metrics 共享域名缓存（含内置表）不一致的会列出来。数据层只读共享缓存，要采用就写进 `geo-metrics/assets/domain-categories.json` |
 | `allow_unjudged_domains` | 未判读引用超过 5% 时仍要出报告的理由 |
-| `changeability` | 可改变性结果 changeability.csv（可选），给了优化难度才判只改官网能否改变 |
+| `changeability` | 只改官网的障碍读数 changeability.csv（可选）；不给时 prepare_baseline.py 在出优化难度前自动现跑 |
 | `extra_modules` | 默认不出的模块要出时列在这里：`shopping` / `sentiment` / `difficulty` / `diagnosis`；缺省为空。旧字段 `"difficulty": false` 仍认（等于不列 difficulty） |
 | `allow_lexicon_gaps` | 词表查漏不通过时仍要出报告的理由 |
 | `report_kind`、`title`、`out_dir`、`out_name` | 报告类型（缺省「正式基线」）、标题、输出目录、文件名 |
@@ -62,4 +62,4 @@
 ## 已知限制
 
 - ChatGPT 子查询形态随 `task_result.model` 变化：`gpt-6`（2026-10-29 起）只有一条关键词堆叠式宽查询、不带 `site:`，两代读数不可比。
-- 可改变性和优化顺序是判断，不在这份报告里，规则在 `geo-monitoring/references/changeability-and-order.md`，缺口诊断归 `geo-gap-diagnosis`。
+- 只改官网的障碍读数不单独出现在这份报告里，只作优化难度的输入，读法在 `geo-monitoring/references/changeability-and-order.md`，判法归 `geo-gap-diagnosis`。「可改变性」这个名字和优化顺序 2026-11-30 已停用。

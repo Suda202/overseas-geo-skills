@@ -33,12 +33,15 @@
 
 | 规则 | 依据 | 出处 |
 |---|---|---|
-| 竞争难度看竞品强度和可得位置 | Semrush Topic Difficulty：Competitor strength（常被提及的品牌是否知名权威）+ Opportunity size（可得位置相对全站均值），只到主题层，公式不公开 | semrush.com/kb/1607-semrush-ai-visibility-data |
+| 竞争情况（优化难度的依据）看竞品强度和可得位置 | Semrush Topic Difficulty：Competitor strength（常被提及的品牌是否知名权威）+ Opportunity size（可得位置相对全站均值），只到主题层，公式不公开 | semrush.com/kb/1607-semrush-ai-visibility-data |
 | 固定品牌与单一主导的门槛 | Kevin Indig（1,094 个主题、5 万多品牌的 ChatGPT 数据）：主导 = 5 道题里至少 4 道出现且份额领先第二名 ≥5 个点；主导者次月 90.4% 仍第一；换位时原领先中位数 1.3 点、保住时 2.9 点 | growth-memo.com/p/does-topical-authority-matter-in |
-| 引用来源结构只解释怎么改，不定竞争难度 | Indig：最常被引的域名只有 20.8% 是最常被提及的品牌；Profound 按来源类型选站内或站外路径 | 同上；tryprofound.com/articles/ai-marketing-agents-outreach |
+| 引用来源结构只解释怎么改，不定竞争情况 | Indig：最常被引的域名只有 20.8% 是最常被提及的品牌；Profound 按来源类型选站内或站外路径 | 同上；tryprofound.com/articles/ai-marketing-agents-outreach |
 | 不合成一个难度分、不承诺涨幅 | Profound、Ahrefs、Writesonic、AirOps、Similarweb 都没有提示词或主题难度分；arXiv 2604.07585 把「稳定性指标能否反映优化效果」列为未来工作 | 核验文件 B 部分 |
+| 优化难度 = 只改官网的障碍 → 品牌认知基础（2026-11-30 第四版） | Bewinch 0923→1023 复测：本题出现过 / 同主题出现过或官网被引 / 都没有三档，复测出现本品的题 12/14、5/12、5/16；涨幅不跟轮换位走。Wil Reynolds「striking distance」、AirOps 2026-11 已推荐品牌 36.7% 对新进入 3.6%、Indig × Semrush 核心领域相关主题 46% 对 18%。三条障碍的依据是 Profound、Peec 按「AI 引不引厂商页面」决定站内还是站外 | Bewinch 售后目录下的 0923 与 1023 提及率对比表；seerinteractive.com/insights/ai-visibility-kpis；airops.com/report/the-cost-of-waiting-in-ai-search |
+| 竞争难度单独出档、与客户无关（2026-11-30） | Semrush Topic Difficulty（竞品强度 × 可得位置）；推荐稳定性用 arXiv 2604.07585 的跨次 Jaccard；每答列几家行业间差异大（oraimo 3.7、DataOceanAI 9.3），只写进依据 | semrush.com/kb/1607-semrush-ai-visibility-data；arxiv.org/abs/2604.07585 |
+| 竞争格局单列、只作说明（2026-11-30） | AirOps「The cost of waiting in AI search」（2026-11-02，ChatGPT、Gemini、AI Mode）：62.8% 的题 1–2 月的领先品牌到 9 月仍领先；Q3 新进入的品牌只出现在该题 3.6% 的回答里，Q1–Q2 已出现的是 36.7%。观察性数据，未区分是否做过优化 | airops.com/report/the-cost-of-waiting-in-ai-search |
 
-第 8 节阈值（80%、50%、5 个点、轮换位 1 / 3、已进候选 20%、已达标 30%）里，80% 和 5 个点取自 Indig，30% 沿用诊断的 `mention_ok`，其余是 2026-11-20 用路拓（ChatGPT 7 次）、老虎 HK / SG（3 次试跑）三份数据定的起点。
+第 8 节阈值：品类错位 20% 与障碍读数 `category_min` 同值；竞争难度 60% / 0.60 与 40% / 0.50 是 2026-11-30 用 Zhiqinghe、oraimo、DataOceanAI 三份数据定的起点；「已领先」20% 与 5 个点取自 Indig 领先差距和 AmICited；竞争格局的 80%、50%、5 个点取自 Indig，只用于说明。
 
 ## 第一版阈值的来历
 

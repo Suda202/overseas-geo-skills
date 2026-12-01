@@ -19,7 +19,7 @@ config 沿用原 baseline-html.json 的写法（相对路径相对 config 所在
     target / competitors / open_brands / compare_brands / runs / region / bank_json / questions_csv / out_dir /
     out_name / title / category / topic_labels / case_sensitive_aliases / competitor_site_domains /
     domain_categories / multi_label_suffixes / allow_unjudged_domains / allow_lexicon_gaps / report_kind /
-    changeability（changeability.csv，可选）/ extra_modules
+    changeability（changeability.csv，可选；不给时跑 difficulty 前自动现跑）/ extra_modules
 基线报告默认只出核心洞察、可见度、引用和问题明细（Suda 2026-11-27）；
 购物商品卡、情感、竞争与优化难度、诊断与行动四块要在 ``extra_modules`` 里写
 "shopping" / "sentiment" / "difficulty" / "diagnosis" 才出。
@@ -226,12 +226,21 @@ def run_difficulty(cfg: dict) -> None:
     rc = subprocess.run([str(c) for c in cmd]).returncode
     if rc not in (0, 1):  # 1 = 有归不上的文件，清单在 readings/issues.json，照常往下
         raise SystemExit(f"layer_readings 失败（退出码 {rc}）")
-    cmd = [sys.executable, "-I", gap / "difficulty.py", "--readings", readings, "--out", out]
-    if cfg.get("changeability"):
-        cmd += ["--changeability", cfg["changeability"]]
-    else:
-        print("○ config 没写 changeability（geo-monitoring changeability_domains.py 的 changeability.csv）："
-              "优化难度不判只改官网能否改变")
+    change = cfg.get("changeability")
+    if not change:
+        # 没给就现跑（2026-11-30：DataOceanAI 漏跑，硬规格劣势、第三方主导两条障碍都没判）
+        ch_out = out / "changeability"
+        cmd = [sys.executable, "-I", SKILLS / "geo-monitoring" / "scripts" / "changeability_domains.py",
+               "--bank", cfg["bank_json"], "--collect", *cfg["runs"], "--lexicon", cfg["out_dir"] / "lexicon.json",
+               "--out", ch_out]
+        for d in cfg["target"].get("official_domains") or []:
+            cmd += ["--official", d]
+        if subprocess.run([str(c) for c in cmd], stdout=subprocess.DEVNULL).returncode:
+            raise SystemExit("changeability_domains.py 失败")
+        change = ch_out / "changeability.csv"
+        print(f"○ 已现跑只改官网的障碍读数 → {change}")
+    cmd = [sys.executable, "-I", gap / "difficulty.py", "--readings", readings, "--out", out,
+           "--changeability", change]
     if subprocess.run([str(c) for c in cmd]).returncode:
         raise SystemExit("difficulty.py 失败")
 

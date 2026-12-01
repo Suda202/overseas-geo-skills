@@ -1001,10 +1001,11 @@
     var d = record ? diffOf(record.qid) : null;
     if (!d) return "";
     var items = [];
+    // 竞争难度与品牌无关；优化难度 = 只改官网的障碍 + 品牌认知基础（Suda 2026-11-30 第四版）
     items.push("<li><b>竞争难度 " + diffTag(d.comp, "暂不评估") + "</b>" + esc(d.comp_text) + "</li>");
-    // 优化难度先给原因（为什么是这个档），再给这道题的具体情况（Suda 2026-11-23）
-    if (d.opt) items.push("<li><b>优化难度 " + diffTag(d.opt) + "</b>" +
+    items.push("<li><b>优化难度 " + diffTag(d.opt, "暂不评估") + "</b>" +
       (d.opt_reason ? '<span class="diff-reason">' + esc(d.opt_reason) + "</span>" : "") + esc(d.opt_text) + "</li>");
+    if (d.status_text) items.push("<li><b>现状</b>" + esc(d.status_text) + "</li>");
     return '<h4 class="drawer-sec">难度判断</h4><ul class="drawer-diff">' + items.join("") + "</ul>";
   }
 
@@ -1013,16 +1014,18 @@
     if (!table || !DIFF) return;
     var brand = META.brand || "本品";
     var intro = document.getElementById("difficultyIntro");
-    if (intro) intro.innerHTML = "<b>竞争难度</b>：AI 推荐名单被其他品牌占得有多牢。<b>优化难度</b>：只改官网，把 " + esc(brand) +
-      " 做进 AI 回答有多难，右边一列写的是难或容易的原因。两项都不代表能提升多少。";
+    if (intro) intro.innerHTML = "<b>竞争难度</b>：这个主题的推荐名单被几家品牌占得多牢，和 " + esc(brand) +
+      " 无关。<b>优化难度</b>：只改官网，把 " + esc(brand) + " 做进 AI 回答有多难，看两点：有没有挡路的障碍" +
+      "（AI 推荐别的品类、竞品参数更强、AI 主要引用第三方网站），以及 AI 现在认不认识 " + esc(brand) +
+      "。<b>竞争格局</b>：哪几家在大多数问题里都被推荐。都不代表能提升多少。";
     var note = document.getElementById("difficultyNote");
     if (note) note.textContent = DIFF.basis || "";
     var picked = ENGINE ? (state.sel.topics || []) : (state.topic ? [state.topic] : []);
     var rows = (DIFF.topics || []).filter(function (t) { return !picked.length || picked.indexOf(t.topic) >= 0; });
-    var head = "<thead><tr><th>主题</th><th class=\"center\">竞争难度</th><th>竞争情况</th>" +
-      "<th class=\"center\">优化难度</th><th>难在哪 / 容易在哪</th><th>建议先做的问题</th></tr></thead>";
+    var head = "<thead><tr><th>主题</th><th class=\"center\">竞争难度</th><th class=\"center\">优化难度</th><th>原因</th>" +
+      "<th>现状</th><th>竞争格局</th><th>建议先做的问题</th></tr></thead>";
     if (!rows.length) {
-      table.innerHTML = head + '<tbody><tr><td class="empty" colspan="6">当前筛选下没有可评估的主题</td></tr></tbody>';
+      table.innerHTML = head + '<tbody><tr><td class="empty" colspan="7">当前筛选下没有可评估的主题</td></tr></tbody>';
       return;
     }
     table.innerHTML = head + "<tbody>" + rows.map(function (t) {
@@ -1031,8 +1034,12 @@
         return '<button class="diff-q" type="button" data-detail="' + esc(q) + '">#' + esc(q) + "</button>";
       }).join("");
       return '<tr><td class="diff-topic"><strong>' + esc(t.topic) + "</strong></td>" +
-        '<td class="center">' + diffTag(t.comp, "暂不评估") + '</td><td class="diff-text">' + esc(t.comp_text || "") + "</td>" +
-        '<td class="center">' + diffTag(t.opt, "暂不评估") + '</td><td class="diff-text">' + esc(t.opt_text || "这个主题的问题 AI 都很少推荐具体品牌。") + "</td>" +
+        '<td class="center" title="' + esc(t.comp_text || "") + '">' + diffTag(t.comp, "暂不评估") + "</td>" +
+        '<td class="center">' + diffTag(t.opt, "暂不评估") + '</td><td class="diff-text">' + esc(t.opt_text || "") + "</td>" +
+        '<td class="diff-text">' + esc(t.status_text || "") + "</td>" +
+        // 竞争格局：标签说这个主题好不好抢，下面一句写谁总被推荐；不影响优化难度（Suda 2026-11-30）
+        '<td class="diff-text">' + (t.pattern ? '<span class="diff-pattern">' + esc(t.pattern) + "</span>" : "") +
+          esc(t.pattern_text || "") + "</td>" +
         '<td class="diff-first">' + (first || '<span class="diff-none">暂无</span>') + "</td></tr>";
     }).join("") + "</tbody>";
   }

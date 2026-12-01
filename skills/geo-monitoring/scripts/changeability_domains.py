@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""试跑答案 → 每道题的可改变性预判。
+"""试跑答案 → 每道题「只改官网有没有障碍」的引用读数（优化难度的输入）。
 
-脚本只做预判，档位由人复核后才算数。做法：
+2026-11-30 起本脚本不出高/中/低档：档位只叫「优化难度」，由 geo-gap-diagnosis 的 difficulty.py 出
+（障碍 → 高，其余 → 低，规则在它的 diagnosis-rules.md 第 8 节）。这里只给每题的原因和读数：
+``barrier`` = 障碍（品类错位、硬规格劣势、第三方主导）/ 无障碍（官网差距、官网常被引）/ 未判（引用样本不足）/
+不适用（点名本品）/ 无数据。脚本名沿用旧名，因为 layer_readings、page_gap、label_batches 都 import 它的共用代码。
+
+做法：
 
 1. 读题库 bank.json 和一个或多个试跑采集目录（collect_answers.py 产出的
    ``scraper.<平台>/<市场>/<NNNN>.json``）。每个含 ``scraper.*`` 子目录的目录算一次试跑；
@@ -20,10 +25,11 @@
    失败页判定用 core 的 ``answer_validity``。
 4. 每道题跨所有平台、所有试跑次数汇总，子域名归到注册域名（``blog.x.com`` 算 ``x.com``；
    ``hdb.gov.sg`` 这类国家二级后缀下的站保留到机构一级）。
-5. 定档（Suda 2026-11-13 审核版，默认只优化官网，全自动）：规则在 ``summarize`` 的说明和
-   geo-monitoring/references/changeability-and-order.md「可改变性」。要点：品类错位 → 低；主约束相对竞品明显劣势 → 低；
-   有引用的回答不到 4 条 → 不判；同类竞品官网被引的回答比例领先本品 ≥40 个百分点且多 ≥3 条 → 高；
-   引了厂商官网的有引用回答 <40% → 低（第三方主导）；其余 → 中。只用于发现、替代、问题解决；点名本品的类型不适用。
+5. 判原因（默认只优化官网，全自动）：规则在 ``summarize`` 的说明和
+   geo-monitoring/references/changeability-and-order.md。按顺序：品类错位 → 障碍；主约束相对竞品明显劣势 → 障碍；
+   有引用的回答不到 4 条 → 未判；同类竞品官网被引的回答比例领先本品 ≥40 个百分点且多 ≥3 条 → 无障碍（官网差距，
+   给竞品参照页）；引了厂商官网的有引用回答 <40% → 障碍（第三方主导）；其余 → 无障碍（官网常被引）。
+   只用于发现、替代、问题解决；点名本品的类型不适用。
    同类品牌和竞品官网读 ``--lexicon`` 的 ``same_category``。不到 7 条有效回答只算预判。
 6. 官网＋社区占全部被引的比例（``official_share_reference``）和前 20 域名照样输出，只作参考，不参与定档。
 
@@ -33,14 +39,13 @@
 official_domain ∪ ``--competitor-domain``（只用于参考占比和前 20 标注）；定档比差距用的同类竞品官网另读词表（第 5 条）。
 
 输出（``--out`` 目录）：``changeability.csv``（每题一行）、``changeability.json``（每题完整明细、
-分平台回答数与引用格式、归题问题清单）。默认只预览；``--write`` 才把建议档和一句依据写回题库的
-``changeability`` / ``changeability_basis``，打了需人工标记的题不写；题库里已有高/中/低的题默认不覆盖，
-要覆盖加 ``--overwrite``。写回前把原题库复制一份到 ``--out/bank.before-write.json``。
+分平台回答数与引用格式、归题问题清单）。不写回题库（2026-11-30 删 ``--write``：选词 3.0.0 起不读
+``changeability``，客户 Base 也不放这一列）。
 
 用法：
     python3 -I changeability_domains.py --bank <bank.json> --collect <试跑目录> [<试跑目录> …] \\
         --out <输出目录> --lexicon <品牌词表.json> [--official brand.cn] [--competitor-domain rival.com …] \\
-        [--community-domain reddit.com/r/yourbrand …] [--third-party] [--write [--overwrite]]
+        [--community-domain reddit.com/r/yourbrand …]
 """
 from __future__ import annotations
 
@@ -48,7 +53,6 @@ import argparse
 import csv
 import hashlib
 import json
-import shutil
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -68,7 +72,10 @@ from geo_presales_core.runs import (  # noqa: E402,F401  （下游脚本仍按 c
 from geo_presales_core.util import normalize_host, normalize_text, registrable_domain  # noqa: E402
 
 TOP_N = 20
-PENDING = {"", "待试跑", None}
+# 原因 → 有没有挡住「只改官网」的障碍（difficulty.py 据此判优化难度）
+BARRIER = {"品类错位": "障碍", "硬规格劣势": "障碍", "第三方主导": "障碍",
+           "官网差距": "无障碍", "官网常被引": "无障碍",
+           "引用样本不足": "未判", "不适用": "不适用", "无数据": "无数据"}
 
 
 
@@ -215,16 +222,17 @@ def same_category_mentioned(text: str, task: dict, brands: list[dict]) -> bool:
 
 
 def summarize(q: dict, slot: dict, rules: dict, weak_attrs: dict) -> dict:
-    """可改变性：默认只优化官网时，改官网能不能改变这道题（Suda 2026-11-13 审核版）。
+    """只改官网有没有障碍（Suda 2026-11-13 审核版；2026-11-30 起只给原因，不出档）。
 
-    按顺序判，命中即定档：
-    1 品类错位（只用于发现、替代题）：同类品牌（含本品）被提到的回答 < category_min → 低
-    2 硬规格劣势：题目挂的约束条件在约束条件表里「相对竞品」= 明显劣势 → 低
-    3 有引用的回答 < min_cited → 不判（引用样本不足）
-    4 官网差距：有引用的回答里，某家同类竞品官网被引的比例 − 本品官网 ≥ gap，且多出的回答 ≥ gap_answers → 高
-    5 第三方主导：有引用的回答里，引了任一同类厂商官网（含本品）的 < vendor_min → 低
-      （--third-party 开时，媒体、社区为主的改判中；机构为主仍是低）
-    6 其余 → 中
+    按顺序判，命中即定原因：
+    1 品类错位（只用于发现、替代题）：同类品牌（含本品）被提到的回答 < category_min → 障碍
+    2 硬规格劣势：题目挂的约束条件在约束条件表里「相对竞品」= 明显劣势 → 障碍
+    3 有引用的回答 < min_cited → 未判（引用样本不足）
+    4 官网差距：有引用的回答里，某家同类竞品官网被引的比例 − 本品官网 ≥ gap，且多出的回答 ≥ gap_answers → 无障碍，
+      给竞品参照页
+    5 第三方主导：有引用的回答里，引了任一同类厂商官网（含本品）的 < vendor_min → 障碍
+      优化难度只考虑改官网，不考虑第三方发文（Suda 2026-11-30，删 --third-party）
+    6 其余 → 无障碍（官网常被引）
     点名本品的类型（评估、对比、信任、交易、售后）不适用。有效回答少于 formal_answers 时只算预判。
     """
     ranked = sorted(slot["domains"].items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))
@@ -267,32 +275,29 @@ def summarize(q: dict, slot: dict, rules: dict, weak_attrs: dict) -> dict:
     min_cited = max(2, round(rules["min_cited"] * scale))
     need_gap = max(2, round(rules["gap_answers"] * scale))
 
-    tier, step, reason = None, "", ""
+    step, reason = "", ""
     if not valid:
         step, reason = "无数据", "没有有效回答"
     elif ptype in NAMED_TYPES:
         step, reason = "不适用", f"{ptype} 题题面点名本品，这套规则不适用"
     elif ptype in BRAND_LIST_TYPES and same_rate is not None and same_rate < rules["category_min"]:
-        tier, step = "低", "品类错位"
+        step = "品类错位"
         reason = f"同类品牌只在 {same_rate:.0%} 的回答里出现，AI 按另一类产品回答"
     elif attr and weak_attrs.get(attr):
-        tier, step = "低", "硬规格劣势"
+        step = "硬规格劣势"
         reason = f"主约束「{attr}」相对竞品明显劣势：{weak_attrs[attr]}"
     elif n_cited < min_cited:
         step, reason = "引用样本不足", f"有引用的回答只有 {n_cited} 条（少于 {min_cited}）"
     elif top_comp_rate - own_rate >= rules["gap"] and gap_answers >= need_gap:
-        tier, step = "高", "官网差距"
+        step = "官网差距"
         reason = (f"{top_comp} 官网在 {top_comp_rate:.0%} 的有引用回答里被引，本品官网 {own_rate:.0%}"
                   f"（多 {gap_answers} 次回答）")
     elif vendor_rate < rules["vendor_min"]:
         main = THIRD_LABEL.get(third_main, "第三方")
-        if rules["third_party"] and third_main in ("media_review", "ugc"):
-            tier, step = "中", "第三方主导（已购第三方信源）"
-        else:
-            tier, step = "低", "第三方主导"
+        step = "第三方主导"
         reason = f"只有 {vendor_rate:.0%} 的有引用回答引了厂商官网，主要引{main}"
     else:
-        tier, step = "中", "官网常被引"
+        step = "官网常被引"
         reason = (f"厂商官网在 {vendor_rate:.0%} 的有引用回答里被引；本品 {own_rate:.0%}"
                   + (f"，{top_comp} {top_comp_rate:.0%}" if top_comp else "") + "，差距不到门槛")
     stage = "正式" if valid >= rules["formal_answers"] else f"预判（{valid} 次回答）"
@@ -312,9 +317,7 @@ def summarize(q: dict, slot: dict, rules: dict, weak_attrs: dict) -> dict:
         "top_competitor_rate": top_comp_rate, "vendor_site_rate": vendor_rate,
         "third_party_main": THIRD_LABEL.get(third_main, ""), "attribute_ref": attr,
         "official_share_reference": share_c,
-        "suggested": tier, "step": step, "reason": reason, "stage": stage,
-        "flag": "" if tier else step,
-        "current": q.get("changeability"), "current_basis": q.get("changeability_basis"),
+        "barrier": BARRIER.get(step, ""), "step": step, "reason": reason, "stage": stage,
         "top_competitor_pages": [u for u, _ in sorted(pages.items(), key=lambda kv: (-kv[1], kv[0]))[:3]],
         "top20": domains,
         "answer_files": slot["files"],
@@ -326,7 +329,7 @@ def label(item: dict) -> str:
 
 
 def basis_sentence(r: dict) -> str:
-    text = f"{r['suggested']}（{r['step']}）：{r['reason']}"
+    text = f"{r['barrier']}（{r['step']}）：{r['reason']}"
     if r["step"] == "官网差距" and r["top_competitor_pages"]:
         text += "；竞品被引页面：" + "、".join(r["top_competitor_pages"][:2])
     return text + f"。{r['stage']}，脚本判"
@@ -341,9 +344,9 @@ def write_outputs(out: Path, results: list, meta: dict):
     (out / "changeability.json").write_text(
         json.dumps({"meta": meta, "questions": results}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     headers = ["question_id", "prompt_type", "region", "answers_valid", "answers_cited", "answers_by_platform",
-               "suggested", "step", "stage", "reason", "same_category_rate", "own_site_rate", "top_competitor",
+               "barrier", "step", "stage", "reason", "same_category_rate", "own_site_rate", "top_competitor",
                "top_competitor_rate", "vendor_site_rate", "third_party_main", "attribute_ref",
-               "official_share_reference", "citations_all", "citation_format", "current", "basis_preview",
+               "official_share_reference", "citations_all", "citation_format", "basis_preview",
                "top_competitor_pages", "top20_domains", "user_question"]
     with (out / "changeability.csv").open("w", encoding="utf-8-sig", newline="") as handle:
         w = csv.DictWriter(handle, fieldnames=headers)
@@ -355,9 +358,8 @@ def write_outputs(out: Path, results: list, meta: dict):
                 "citation_format": " ".join(f"{k}={v}" for k, v in sorted(r["citation_format"].items())),
                 **{k: pct(r[k]) for k in ("same_category_rate", "own_site_rate", "top_competitor_rate",
                                           "vendor_site_rate", "official_share_reference")},
-                "suggested": r["suggested"] or "",
                 "top_competitor_pages": " ".join(r["top_competitor_pages"]),
-                "basis_preview": basis_sentence(r) if r["suggested"] else "",
+                "basis_preview": basis_sentence(r) if r["step"] else "",
                 "top20_domains": "; ".join(
                     f"{i['domain']}[{i['class']}{'/' + i['detail'] if i['detail'] else ''}] {i['citations']}"
                     for i in r["top20"]),
@@ -374,15 +376,12 @@ def main(argv=None) -> int:
     ap.add_argument("--community-domain", nargs="*", default=[], help="品牌发帖的社区、另买的信源服务")
     ap.add_argument("--lexicon", type=Path, default=None,
                     help="品牌词表：同类品牌标 same_category: true（目标和配置竞品默认同类），用于品类门槛和竞品官网")
-    ap.add_argument("--third-party", action="store_true", help="品牌方已购第三方信源：媒体、社区主导的题判中")
     ap.add_argument("--category-min", type=float, default=0.20, help="同类品牌提及率低于此值判品类错位（默认 0.20，7 次里最多 1 次）")
-    ap.add_argument("--gap", type=float, default=0.40, help="竞品官网被引回答比例领先本品至少此值判高（默认 0.40，7 次里约多 3 次）")
+    ap.add_argument("--gap", type=float, default=0.40, help="竞品官网被引回答比例领先本品至少此值记官网差距（默认 0.40，7 次里约多 3 次）")
     ap.add_argument("--gap-answers", type=int, default=3, help="官网差距还要求竞品多被引的回答数至少此值（默认 3，防止有引用回答少时 2 次就够）")
     ap.add_argument("--vendor-min", type=float, default=0.40, help="引了厂商官网的有引用回答低于此值判第三方主导（默认 0.40）")
-    ap.add_argument("--min-cited", type=int, default=4, help="有引用的回答少于此数不判档（默认 4）")
+    ap.add_argument("--min-cited", type=int, default=4, help="有引用的回答少于此数不判第三方主导（默认 4）")
     ap.add_argument("--formal-answers", type=int, default=7, help="有效回答少于此数只算预判（默认 7，即正式基线）")
-    ap.add_argument("--write", action="store_true", help="把建议档和依据写回 bank.json")
-    ap.add_argument("--overwrite", action="store_true", help="配合 --write：覆盖题库里已有的高/中/低")
     args = ap.parse_args(argv)
 
     raw, bank, questions = load_bank(args.bank)
@@ -406,7 +405,7 @@ def main(argv=None) -> int:
     from geo_presales_core.sources import load_cache
     runs, per_q, issues = collect(args, questions, official, competitor, community, vendors, brands, load_cache())
     rules = {"category_min": args.category_min, "gap": args.gap, "gap_answers": args.gap_answers, "vendor_min": args.vendor_min,
-             "min_cited": args.min_cited, "formal_answers": args.formal_answers, "third_party": args.third_party}
+             "min_cited": args.min_cited, "formal_answers": args.formal_answers}
     weak = {a.get("attribute"): (a.get("vs_competitors_basis") or "明显劣势")
             for a in config.get("attribute_plan") or [] if a.get("vs_competitors") == "明显劣势"}
     results = [summarize(q, per_q[q["question_id"]], rules, weak) for q in questions]
@@ -422,50 +421,20 @@ def main(argv=None) -> int:
     print(f"试跑目录 {len(runs)} 个；官网 {', '.join(official.describe())}；竞品 {', '.join(competitor.describe()) or '无'}；"
           f"社区 {', '.join(community.describe()) or '无'}")
     print(f"规则：品类错位 <{args.category_min:.0%}、官网差距 ≥{args.gap:.0%}、厂商官网 <{args.vendor_min:.0%} 判第三方主导、"
-          f"有引用回答 <{args.min_cited} 不判；第三方信源{'已购' if args.third_party else '未购（默认只优化官网）'}")
+          f"有引用回答 <{args.min_cited} 不判；只考虑改官网，不考虑第三方发文")
     if lex_note:
         print(lex_note)
     codes = Counter(i["code"] for i in issues)
     if codes:
         print("归题问题：" + "、".join(f"{k} {v}" for k, v in codes.most_common()))
     print()
-    print(f"{'题号':<16}{'回答':>4}{'有引':>4}  建议  现值  依据")
+    print(f"{'题号':<16}{'回答':>4}{'有引':>4}  障碍    依据")
     for r in results:
-        print(f"{r['question_id']:<16}{r['answers_valid']:>4}{r['answers_cited']:>4}  {r['suggested'] or '—':<4}"
-              f"{str(r['current'] or '—'):<5} {r['step']}：{r['reason']}（{r['stage']}）")
-    print(f"\n（* = 官网；输出：{args.out / 'changeability.csv'}、{args.out / 'changeability.json'}）")
-
-    if not args.write:
-        print("预览模式，未改题库；加 --write 写回。")
-        return 0
-
-    backup = args.out / "bank.before-write.json"
-    shutil.copy2(args.bank, backup)
-    written, skipped = [], []
-    by_id = {r["question_id"]: r for r in results}
-    for q in questions:
-        r = by_id[q["question_id"]]
-        if not r["suggested"]:
-            skipped.append((q["question_id"], r["flag"] or "无建议档"))
-            continue
-        if q.get("changeability") not in PENDING and not args.overwrite:
-            skipped.append((q["question_id"], f"已有「{q.get('changeability')}」，未加 --overwrite"))
-            continue
-        q["changeability"] = r["suggested"]
-        q["changeability_basis"] = basis_sentence(r)
-        written.append(q["question_id"])
-    indent = 2
-    lines = raw.splitlines()
-    if len(lines) > 1:
-        stripped = lines[1].lstrip(" ")
-        indent = (len(lines[1]) - len(stripped)) or None
-    tail = "\n" if raw.endswith("\n") else ""
-    args.bank.write_text(json.dumps(bank, ensure_ascii=False, indent=indent) + tail, encoding="utf-8")
-    print(f"已写回 {len(written)} 题：{'、'.join(written) or '无'}；原题库备份 {backup}")
-    for qid, why in skipped:
-        print(f"  未写 {qid}：{why}")
+        print(f"{r['question_id']:<16}{r['answers_valid']:>4}{r['answers_cited']:>4}  {r['barrier'] or '—':<6}"
+              f"{r['step']}：{r['reason']}（{r['stage']}）")
+    print(f"\n（输出：{args.out / 'changeability.csv'}、{args.out / 'changeability.json'}；"
+          f"优化难度由 geo-gap-diagnosis difficulty.py --changeability 判）")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

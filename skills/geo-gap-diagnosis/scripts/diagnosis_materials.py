@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """采集读数 → 诊断素材包（materials.json / materials.md）。
 
-给分析师写报告的「诊断」与「行动」模块用：按主题汇总读数、竞品与第三方被引页面、页面缺口页、可改变性，
+给分析师写报告的「诊断」与「行动」模块用：按主题汇总读数、竞品与第三方被引页面、页面缺口页、只改官网的障碍，
 抓出回答正文里提到目标品牌的原句、检索词（fan-out）的年份 / 新增限定词 / 推荐类里的品牌 / 旧名命中。
 
 只整理已有读数，不重新判品牌、不算指标口径（那是 geo-metrics / layer_readings 的事），也不下结论。
@@ -324,9 +324,14 @@ def main(argv=None) -> int:
     if change_rows is not None:
         for qid, row in change_rows.items():
             topic = topic_for(qid)
-            suggested = (row.get("suggested") or "").strip() or "不适用"
-            change_by_topic[topic][suggested] += 1
-            if (row.get("reason") or "").strip():
+            # 2026-11-30 起 changeability.csv 只给 barrier；旧文件 suggested 低=障碍、高/中=无障碍
+            barrier = (row.get("barrier") or "").strip() or {"低": "障碍", "高": "无障碍", "中": "无障碍"}.get(
+                (row.get("suggested") or "").strip(), "不适用")
+            change_by_topic[topic][barrier] += 1
+            step = (row.get("step") or "").strip()
+            if step and step != "不适用":
+                reasons_by_topic[topic][step] += 1
+            elif not step and (row.get("reason") or "").strip():   # 旧文件没有 step
                 reasons_by_topic[topic][reason_prefix(row.get("reason") or "")] += 1
 
     by_topic = {}
@@ -349,7 +354,7 @@ def main(argv=None) -> int:
             item["gap_pages"] = [[u, v["cited"], v["competitors"]] for u, v in ranked[:8]]
         if change_rows is not None:
             changes = change_by_topic.get(topic) or Counter()
-            item["changeability"] = {k: changes.get(k, 0) for k in ("高", "中", "低", "不适用")}
+            item["changeability"] = {k: changes.get(k, 0) for k in ("障碍", "无障碍", "未判", "不适用")}
             item["changeability_reasons"] = [[r, n] for r, n in reasons_by_topic.get(topic, Counter()).most_common(5)]
         by_topic[topic] = item
 
@@ -405,7 +410,7 @@ def render_md(materials: dict) -> str:
         if "changeability" in item:
             changes = item["changeability"]
             lines.append(
-                f"- 可改变性：高 {changes['高']} / 中 {changes['中']} / 低 {changes['低']} / "
+                f"- 只改官网的障碍：有障碍 {changes['障碍']} / 无障碍 {changes['无障碍']} / 未判 {changes['未判']} / "
                 f"不适用 {changes['不适用']}")
             if item["changeability_reasons"]:
                 lines.append("- 原因：")

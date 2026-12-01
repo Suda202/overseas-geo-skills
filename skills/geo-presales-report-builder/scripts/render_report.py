@@ -26,7 +26,7 @@ SECTION_ORDER = [
     ("shopping", "购物商品卡", "商品卡"),
     ("sources", "引用", "引用"),
     ("distribution", "情感", "情感"),
-    # 竞争难度与优化难度（2026-11-20）：数据由 attach_difficulty.py 接入，没有就不出
+    # 竞争难度与优化难度（2026-11-20；11-30 第四版）：数据由 attach_difficulty.py 接入，没有就不出
     ("difficulty", "竞争与优化难度", "难度"),
     # 诊断与行动：分析师写 diagnosis.json，由 attach_diagnosis.py 接入，没有就不出
     ("diagnosis", "诊断与行动", "诊断"),

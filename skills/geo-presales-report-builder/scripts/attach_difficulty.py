@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
-"""把竞争难度、优化难度接进 report-data.json，并写成品牌方看得懂的话。
+"""把优化难度接进 report-data.json，并写成品牌方看得懂的话。
 
 难度怎么判归 geo-gap-diagnosis（scripts/difficulty.py，规则在它的 references/diagnosis-rules.md 第 8 节）；
 这里只读它的 difficulty.json，把档位和读数换成对客说法，渲染层原样展示，不再计算。
 
-对客说法的规则（Suda 2026-11-20）：
-- 两个判断分开写：竞争难度（这道题的推荐名单被别家占得多牢）、优化难度（只改官网把本品做进回答有多难）。
-- 不出内部参数名（轮换位、固定竞品、可改变性、阈值），用「AI 每次大约推荐几个品牌、哪几家几乎每次都在」这种话。
-- 本品提及率已经 ≥30% 的题（内部档「已达标」）记优化难度「低」，说明写「已经出现在 X% 的回答里，是 AI 常推荐的
-  品牌之一」，不写「达标 / 守住」，也不放进「建议先做」（Suda 2026-11-20：留空「—」客户看不懂）。
-- 只评估不点名本品的题（发现、替代、问题解决），其余类型留「—」。
-- 不写能涨多少。
+对客说法的规则（Suda 2026-11-30 第四版）：
+- 竞争难度（高 / 中 / 低）：这道题的推荐名单被几家品牌占得多牢，与品牌方无关；说明写「AI 推荐最多的三家占了 X% 的
+  推荐、每次推荐的品牌换得多不多、每次大约推荐几家」。
+- 优化难度（高 / 中 / 低）：只改官网，把本品做进回答有多难。原因六种——AI 推荐的多是别的品类、竞品的关键参数更强、
+  AI 主要引用第三方网站、AI 还不认识本品（以上判高），AI 在相关问题里见过本品（判中），AI 已经提到过本品（判低）。
+- 现状另写一句；已是提及最多的品牌之一的题不进「建议先做」。主题另给竞争格局标签和说明。
+- 不出内部用语（轮换位、固定竞品、可改变性、阈值、预判、达标、守住、Jaccard、集中度）。只评估不点名本品的题。不写能涨多少。
 
 题按题面对到报告里的题（meta.questions 的 en），对不上的列出来。主题名取报告里的主题名（difficulty.json 的主题可能是编号）。
 
 写进 report-data.json 顶层 ``difficulty``：
     {"basis": "...", "preliminary": bool,
-     "prompts": {"<qid>": {"comp": "高|中|低|", "comp_text": "...", "opt": "高|中|低|", "opt_text": "..."}},
-     "topics": [{"topic", "comp", "comp_text", "opt", "opt_text", "first": [qid…]}]}
+     "prompts": {"<qid>": {"comp": "高|中|低|", "comp_text", "opt": "高|中|低|", "opt_reason", "opt_text",
+                           "status_text", "first"}},
+     "topics": [{"topic", "comp", "comp_text", "opt", "opt_text", "status_text", "pattern", "pattern_text", "first": [qid…]}]}
 
 用法：
     python3 attach_difficulty.py --report report-data.json --difficulty <difficulty 目录或 difficulty.json> --out report-data.json
@@ -59,129 +60,108 @@ def seats(x: float) -> str:
     return f"约 {int(x + 0.5)} 个"
 
 
-def comp_text(level: str, d: dict) -> str:
-    slots, fixed = d.get("slots") or 0, d.get("fixed") or []
-    if level == "不判" and d.get("opt_code") == "too_few":
-        return "这道问题的回答次数还太少，暂不评估。"
-    if level == "不判":
-        return f"AI 回答这道题时很少推荐具体品牌（只有 {pct(d.get('named_any'))} 的回答提到了同类品牌），暂不评估。"
-    if not slots:
-        return "AI 回答这道题时多数不推荐具体品牌，推荐时也只列一两家。"
-    head = f"AI 每次大约推荐 {slots:g} 个品牌"
-    if fixed:
-        return f"{head}，其中 {names(fixed)} 几乎每次都在，留给其他品牌的位置{seats(d.get('free') or 0)}。"
-    if level == "高":
-        return f"{head}，名额很少，虽然没有哪家每次都在，新品牌也很难挤进去。"
-    return f"{head}，没有哪家每次都在，推荐名单轮换较多。"
+def comp_text(d: dict) -> str:
+    """竞争难度说明：前三家占多少推荐、名单换得多不多、每次推荐几家。不出「集中度」「Jaccard」这类词。"""
+    if not d.get("slots") and not d.get("mean_slots"):
+        return "AI 回答这道题时多数不推荐具体品牌。"
+    parts = [f"AI 推荐最多的三家品牌占了 {pct(d.get('top3'))} 的推荐"]
+    j = d.get("jaccard")
+    if j is not None:
+        parts.append("每次推荐的品牌基本相同" if j >= 0.6 else "每次推荐的品牌有一半左右相同"
+                     if j >= 0.4 else "每次推荐的品牌换得较多")
+    parts.append(f"每次大约推荐 {d.get('mean_slots') or d.get('slots') or 0:.0f} 个品牌")
+    fixed = d.get("fixed") or []
+    tail = f"，其中 {names(fixed)} 几乎每次都在" if fixed else ""
+    return "，".join(parts) + tail + "。"
+
+
+def status_text(d: dict, brand: str) -> str:
+    rate, leader, lr = d.get("target_rate"), d.get("leader"), d.get("leader_rate")
+    lead = f"提及最多的竞品是 {leader}（{pct(lr)}）" if leader else ""
+    if d.get("status") == "已领先":
+        return f"{brand} 已经出现在 {pct(rate)} 的回答里，是 AI 提及最多的品牌之一。"
+    if rate:
+        return f"{brand} 出现在 {pct(rate)} 的回答里" + (f"，{lead}。" if lead else "。")
+    return f"{brand} 目前没有出现在回答里" + (f"，{lead}。" if lead else "。")
 
 
 def opt_reason(code: str, d: dict, brand: str) -> tuple[str, str]:
-    """优化难度的原因（Suda 2026-11-23：要讲清为什么是高 / 中 / 低，档位只是结论）。
-
-    返回 (原因, 说明)。原因是一句短话，主题层按它归类计数，所以不带品牌名、数字；说明是这道题的具体情况。"""
-    now = seen(brand, d.get("target_rate"))
-    rate = pct(d.get("target_rate"))
-    fixed = d.get("fixed") or []
-    if code == "change_low":
-        step, attr = d.get("change_step") or "", d.get("change_attr") or ""
-        if step == "品类错位":
+    """优化难度的原因：返回 (原因短句, 说明)。原因短句供主题层归类计数，不带品牌名和数字。"""
+    if code == "category":
+        if not d.get("slots"):
             return ("AI 推荐的多是别的品类",
-                    f"这道题 AI 推荐的多是别的品类，{brand} 这类产品很少被考虑；只改官网改变不了 AI 对品类的选择。")
-        if step == "硬规格劣势":
-            what = f"「{attr}」" if attr else "关键参数"
-            return ("竞品的关键参数更强",
-                    f"这道题看重{what}，竞品公开的参数比 {brand} 更强；官网写得再清楚，参数差距也还在。")
-        if step == "第三方主导":
-            return ("AI 主要引用第三方网站",
-                    f"这道题 AI 主要引用媒体、论坛等第三方网站，很少引用品牌官网；只改官网，AI 不一定读到。")
-        return ("只改官网影响不到这道题", "只改官网很难改变这道题的回答。")
-    if code == "achieved":
-        return ("AI 已经常推荐", f"{brand} 已经出现在 {rate} 的回答里，是 AI 常推荐的品牌之一。")
-    if code == "in_pool":
-        return ("已在 AI 的候选名单里",
-                f"{brand} 已经出现在 {rate} 的回答里，AI 已经认识它、也会考虑它，提升起点好。")
-    if code == "comp_high" and not fixed:
-        # 没有每次都在的竞品，难在 AI 每次只给一两个名字
-        return ("AI 每次只推荐一两家",
-                f"这道题 AI 每次只推荐约 {d.get('slots') or 0:g} 个品牌，名额很少；{now}。")
-    if code == "comp_high":
-        who = f"{names(fixed)} "
-        return ("推荐名单被固定的几家占满",
-                f"AI 每次只推荐约 {d.get('slots') or 0:g} 个品牌，{who}几乎每次都在，留下的位置{seats(d.get('free') or 0)}；{now}。")
-    if code == "comp_low":
-        return ("推荐名单轮换多、还有位置",
-                f"AI 每次推荐约 {d.get('slots') or 0:g} 个品牌，名单轮换较多，新品牌有机会进入；{now}。")
-    if code == "change_high":
-        return ("竞品官网被 AI 引用，可对照补内容",
-                f"AI 回答这道题时常引用竞品官网，{brand} 官网补上同类内容就有机会被引用；{now}。")
-    if not d.get("slots"):
-        return ("AI 很少点名品牌", f"这道题的回答大多不推荐具体品牌，推荐时也只列一两家；{now}。")
-    who = f"，{names(fixed)} 几乎每次都在" if fixed else ""
-    return ("推荐名单还剩少量位置",
-            f"AI 每次推荐约 {d.get('slots') or 0:g} 个品牌{who}，还剩{seats(d.get('free') or 0)}位置；{now}。")
+                    "AI 回答这道题时基本不推荐具体品牌；只改官网，AI 也不会因此开始点名品牌。")
+        return ("AI 推荐的多是别的品类",
+                f"这道题 AI 推荐的多是别的品类，{brand} 这类产品很少被考虑；只改官网改变不了 AI 对品类的选择。")
+    if code == "spec":
+        attr = d.get("change_attr") or ""
+        what = f"「{attr}」" if attr else "关键参数"
+        return ("竞品的关键参数更强",
+                f"这道题看重{what}，竞品公开的参数比 {brand} 更强；官网写得再清楚，参数差距也还在。")
+    if code == "third_party":
+        return ("AI 主要引用第三方网站",
+                "这道题 AI 主要引用媒体、论坛等第三方网站，很少引用品牌官网；只改官网，AI 不一定读到。")
+    page = (d.get("change_pages") or "").split()
+    ref = f"可以参照 AI 常引用的竞品页面：{page[0]}" if page else "官网补上这道题要的内容，就有机会被 AI 引用"
+    if code in ("known", "open"):
+        return ("AI 已经提到过本品", f"AI 回答这道题时已经提到过 {brand}，只改官网没有明显障碍；{ref}。")
+    if code == "weak":
+        return ("AI 在相关问题里见过本品", f"这道题还没提到 {brand}，但同主题别的问题提到过，或官网被引用过；{ref}。")
+    return ("AI 还不认识本品",
+            f"这道题和同主题别的问题都没提到 {brand}，官网也没被引用；要先让 AI 把 {brand} 和这类需求关联起来，{ref}。")
 
 
-def topic_comp_text(t: dict, comp: str, judged: int = 0) -> str:
-    """主题的竞争说明：先说多数问题的情况（和档位一致），再说跨问题有没有固定被推荐的品牌。"""
+# 主题竞争格局（Indig 口径，difficulty.py 判）：对客标签。只说明这个主题好不好抢，不影响优化难度（Suda 2026-11-30）
+PATTERN_LABEL = {"单一主导": "一家主导", "一家固定": "一家固定", "多家固定": "几家固定",
+                 "有领先者": "有领先者", "未定": "格局未定", "多数回答不点品牌": "很少点名品牌"}
+
+
+def topic_comp_text(t: dict) -> str:
+    """主题的竞争情况：跨问题有没有固定被推荐的品牌。只作说明，不出档。"""
     d = t.get("detail") or {}
     pat, fixed, leader = d.get("pattern"), d.get("fixed") or [], d.get("leader")
-    if t.get("竞争难度") == "不判" and d.get("too_few"):
-        return "这个主题的问题回答次数还太少，暂不评估。"
-    if t.get("竞争难度") == "不判" or pat == "多数回答不点品牌":
-        if judged:
-            return f"这个主题的大多数问题 AI 很少推荐具体品牌，只有 {judged} 道会点名品牌，难度按这几道看（见问题明细）。"
-        return "AI 回答这个主题的问题时很少推荐具体品牌，暂不评估。"
-    lead = {
-        "高": "多数问题里都有几家品牌每次都被推荐，留给其他品牌的位置很少。",
-        "低": "多数问题的推荐名单轮换较多，还有位置。",
-        "中": "多数问题还留有一些推荐位置。",
-    }.get(comp, "")
+    if pat == "多数回答不点品牌":
+        return "AI 回答这个主题的问题时很少推荐具体品牌。"
     if pat == "单一主导":
-        tail = f"其中 {fixed[0]} 在大多数问题里都被推荐，而且领先其他品牌较多。"
-    elif pat == "一家固定":
-        tail = f"其中 {fixed[0]} 在大多数问题里都被推荐。"
-    elif pat == "多家固定":
-        tail = f"其中 {names(fixed)} 在大多数问题里都被推荐。"
-    elif pat == "有领先者" and leader:
-        tail = f"{leader} 在一半以上的问题里被推荐。"
-    else:
-        tail = "不同问题推荐的品牌不太一样。"
-    return lead + tail
+        return f"{fixed[0]} 在大多数问题里都被推荐，而且领先其他品牌较多。"
+    if pat == "一家固定":
+        return f"{fixed[0]} 在大多数问题里都被推荐。"
+    if pat == "多家固定":
+        return f"{names(fixed)} 在大多数问题里都被推荐。"
+    if pat == "有领先者" and leader:
+        return f"{leader} 在一半以上的问题里被推荐。"
+    return "不同问题推荐的品牌不太一样。"
 
 
 def reason_summary(entries: list) -> str:
-    """主题的优化难度原因：按原因归类、按题数从多到少；「推荐名单被占满」补上最常见的固定品牌。"""
+    """主题的优化难度原因：按原因归类、按题数从多到少。"""
     if not entries:
         return ""
-    groups = {}
-    for e in entries:
-        groups.setdefault(e["opt_reason"], []).append(e)
-    parts = []
-    for reason, es in sorted(groups.items(), key=lambda kv: -len(kv[1])):
-        text = reason
-        if reason == "推荐名单被固定的几家占满":
-            common = [b for b, _ in Counter(b for e in es for b in e.get("fixed") or []).most_common(2)]
-            if common:
-                text = f"推荐名单被 {names(common)} 等固定占满"
-        parts.append(f"{text}（{len(es)} 道）")
-    return "；".join(parts) + "。"
+    c = Counter(e["opt_reason"] for e in entries)
+    return "；".join(f"{r}（{n} 道）" for r, n in c.most_common()) + "。"
 
 
 def majority(levels: list) -> str:
+    """主题档：高或低过半才定高或低，否则中。"""
     c = Counter(x for x in levels if x in LEVELS)
     n = sum(c.values())
     if not n:
         return ""
-    if c["高"] * 2 > n:
-        return "高"
-    if c["低"] * 2 > n:
-        return "低"
-    return "中"
+    return "高" if c["高"] * 2 > n else "低" if c["低"] * 2 > n else "中"
 
 
-def dist_text(levels: list) -> str:
-    c = Counter(x for x in levels if x in LEVELS)
-    return "、".join(f"难度{k} {c[k]} 道" for k in ("低", "中", "高") if c[k])
+def comp_summary(entries: list) -> str:
+    c = Counter(e["comp"] for e in entries if e["comp"])
+    if not c:
+        return "这个主题的问题 AI 很少推荐具体品牌。"
+    return "；".join(f"竞争{k} {c[k]} 道" for k in ("高", "中", "低") if c[k]) + "。"
+
+
+def topic_status(entries: list, brand: str) -> str:
+    c = Counter(e["status"] for e in entries)
+    words = {"已领先": "已是提及最多的品牌之一", "已出现": f"{brand} 已出现但不是最多", "未出现": f"{brand} 没出现"}
+    parts = [f"{words[k]} {c[k]} 道" for k in ("已领先", "已出现", "未出现") if c[k]]
+    return "；".join(parts) + "。" if parts else ""
 
 
 def main(argv=None) -> int:
@@ -214,16 +194,17 @@ def main(argv=None) -> int:
         if not q:
             continue
         d = p.get("detail") or {}
-        comp, opt = p.get("竞争难度"), p.get("优化难度")
-        if not p.get("n") or (comp not in LEVELS and comp != "不判"):
+        opt = p.get("优化难度")
+        if not p.get("n") or opt not in LEVELS:
             continue  # 点名题、没有有效回答：不评估，问题明细里这一格是空的
-        entry = {"comp": comp if comp in LEVELS else "", "comp_text": comp_text(comp, d), "opt": "", "opt_text": ""}
-        if opt in LEVELS or opt == "已达标":
-            entry["opt"] = opt if opt in LEVELS else "低"
-            entry["opt_reason"], entry["opt_text"] = opt_reason(d.get("opt_code") or "", d, brand)
-            entry["fixed"] = list(d.get("fixed") or [])
-            entry["first"] = opt == "低"   # 已经常被推荐的题不进「建议先做」
-        prompts[str(q["qid"])] = entry
+        reason, text = opt_reason(d.get("opt_code") or "", d, brand)
+        comp = p.get("竞争难度") if p.get("竞争难度") in LEVELS else ""
+        prompts[str(q["qid"])] = {
+            "comp": comp, "comp_text": comp_text(d) if comp else "AI 回答这道题时很少推荐具体品牌，暂不评估。",
+            "opt": opt, "opt_reason": reason, "opt_text": text,
+            "status": d.get("status") or "", "status_text": status_text(d, brand),
+            "first": opt in ("低", "中") and d.get("status") != "已领先",
+        }
 
     topics = []
     for t in diff.get("topics") or []:
@@ -231,16 +212,17 @@ def main(argv=None) -> int:
         if not qs:
             continue
         name = Counter(q.get("topic") for q in qs).most_common(1)[0][0]
-        entries = [prompts.get(str(q["qid"])) for q in qs]
-        opt_levels = [e["opt"] for e in entries if e]
-        comp = t.get("竞争难度") if t.get("竞争难度") in LEVELS else ""
-        ctext = topic_comp_text(t, comp, sum(1 for e in entries if e and e["comp"]))
-        otext = reason_summary([e for e in entries if e and e.get("opt")])
+        entries = [e for e in (prompts.get(str(q["qid"])) for q in qs) if e]
         topics.append({
             "topic": name,
-            "comp": comp, "comp_text": ctext,
-            "opt": majority(opt_levels), "opt_text": otext,
-            "first": [q["qid"] for q, e in zip(qs, entries) if e and e.get("first")],
+            "comp": majority([e["comp"] for e in entries]), "comp_text": comp_summary(entries),
+            "opt": majority([e["opt"] for e in entries]), "opt_text": reason_summary(entries),
+            "status_text": topic_status(entries, brand),
+            "pattern": PATTERN_LABEL.get((t.get("detail") or {}).get("pattern"), ""),
+            "pattern_text": topic_comp_text(t),
+            # 建议先做：优化难度低的在前、中的在后
+            "first": [q["qid"] for lv in ("低", "中") for q in qs
+                      if (prompts.get(str(q["qid"])) or {}).get("first") and prompts[str(q["qid"])]["opt"] == lv],
         })
 
     preliminary = any(p.get("预判") for p in diff.get("prompts") or [])

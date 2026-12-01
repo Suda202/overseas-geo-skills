@@ -9,6 +9,8 @@
   D  端到端产物：diagnosis.csv / .json / .md 三份都在，结论写进 md
   F  facts_draft：本地假官网抓取、切段、逐字校验、冲突、确认表门禁、只用确认行（1.4.0）
   T  trace_errors：错误值在官网 / 第三方 / 别家 / 抓不到 / 哪都没有，接进事实行（1.4.0）
+  A  article_touch：文章 URL → 补没补内容草稿（通用品类词、地区版本去重、复测后发布、非拉丁题面、待判拦截）
+  B  backtest_difficulty：题号对不上、题面改过、点名题与已领先、补没补内容分组、显著性、台账（2026-11-30）
 
 产物：reports/gap-diagnosis-e2e.md；临时目录跑完删除。
 
@@ -36,6 +38,8 @@ DIAG = SKILL / "scripts/diagnose.py"
 DIFF = SKILL / "scripts/difficulty.py"
 FACTS = SKILL / "scripts/facts_draft.py"
 TRACE = SKILL / "scripts/trace_errors.py"
+BACKTEST = SKILL / "scripts/backtest_difficulty.py"
+ARTICLE = SKILL / "scripts/article_touch.py"
 REPORT = SKILL / "reports/gap-diagnosis-e2e.md"
 
 TARGET = "Veyra"
@@ -359,13 +363,18 @@ def case_outputs(root: Path, rd: Path):
 
 
 def case_difficulty(root: Path, rd: Path):
-    """竞争难度与优化难度：轮换位、已达标、已进候选、可改变性、点名题、主题固定品牌。"""
+    """竞争难度与优化难度（2026-11-30 第四版）：竞争难度与客户无关；优化难度 = 障碍 → 品牌认知基础；回答少照判。"""
     ch = root / "changeability.csv"
     with ch.open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, ["question_id", "suggested", "step", "reason"])
+        w = csv.DictWriter(f, ["question_id", "suggested", "step", "reason", "top_competitor_pages"])
         w.writeheader()
         w.writerow({"question_id": "G-04", "suggested": "低", "step": "第三方主导",
-                    "reason": "只有 0% 的有引用回答引了厂商官网"})
+                    "reason": "只有 0% 的有引用回答引了厂商官网", "top_competitor_pages": ""})
+        w.writerow({"question_id": "G-01", "suggested": "高", "step": "官网差距",
+                    "reason": "Lumo 官网在 100% 的有引用回答里被引，本品官网 0%",
+                    "top_competitor_pages": "https://lumo.example/camping"})
+        w.writerow({"question_id": "G-06", "suggested": "", "step": "引用样本不足",
+                    "reason": "有引用的回答只有 1 条", "top_competitor_pages": ""})
     out = root / "difficulty"
     proc = run([DIFF, "--readings", rd, "--changeability", ch, "--out", out])
     check("K1 四份产物都在、退出码 0", proc.returncode == 0 and all(
@@ -374,23 +383,36 @@ def case_difficulty(root: Path, rd: Path):
     data = json.loads((out / "difficulty.json").read_text(encoding="utf-8"))
     by_q = {r["question_id"]: r for r in data["prompts"]}
     g1, g2, g3, g4, g5, g6 = (by_q[f"G-0{i}"] for i in range(1, 7))
-    check("K2 两家竞品每次都在、每答只列 2 家 → 轮换位 0，竞争难度高",
-          g1["竞争难度"] == "高" and "轮换位 0" in g1["竞争依据"], g1["竞争依据"])
-    check("K3 本品零提及且竞争难度高 → 优化难度高", g1["优化难度"] == "高", g1["优化依据"])
-    check("K4 本品提及率 ≥30% → 已达标", g2["优化难度"] == "已达标", g2["优化依据"])
-    check("K5 点名题 → 不适用", g3["竞争难度"] == "不适用" and g3["优化难度"] == "不适用", str(g3))
-    check("K6 可改变性低 → 优化难度高并写出原因", g4["优化难度"] == "高" and "第三方主导" in g4["优化依据"],
+    check("K2 两家竞品每次都在、每答只列 2 家 → 竞争难度高（与客户无关）",
+          g1["竞争难度"] == "高" and "前三品牌" in g1["竞争依据"], f"{g1['竞争难度']} / {g1['竞争依据']}")
+    check("K3 无障碍、本题没出现但同主题别的题出现过 → 优化难度中，依据给竞品参照页",
+          g1["优化难度"] == "中" and "认知基础弱" in g1["优化依据"] and "lumo.example/camping" in g1["优化依据"],
+          f"{g1['优化难度']} / {g1['优化依据']}")
+    check("K4 本品是提及最多的品牌 → 现状记已领先，认知基础有 → 优化难度低，不进可先做",
+          g2["现状"] == "已领先" and g2["优化难度"] == "低" and g2["认知基础"] == "有", f"{g2['现状']} / {g2['优化难度']}")
+    check("K5 点名题 → 不适用", g3["优化难度"] == "不适用", str(g3))
+    check("K6 第三方主导 → 优化难度高并写出原因", g4["优化难度"] == "高" and "第三方主导" in g4["优化依据"],
           g4["优化依据"])
-    check("K7 有效回答不到 7 条 → 标预判", g5["预判"] == "预判", str(g5.get("n")))
-    check("K8 本品在 29% 的回答里出现 → 已进候选，优化难度低（先于竞争难度高）",
-          g6["优化难度"] == "低" and g6["竞争难度"] == "高", f"{g6['竞争难度']} / {g6['优化依据']}")
+    check("K7 有效回答不到 7 条 → 照判、标预判", g5["预判"] == "预判" and g5["优化难度"] in ("高", "中", "低"),
+          f"{g5.get('n')} / {g5['优化难度']}")
+    check("K8 引用太少 → 跳过第三方主导；本题出现过 → 优化难度低并写明没判第三方主导",
+          g6["优化难度"] == "低" and "引用太少" in g6["优化依据"] and g6["现状"] == "已出现",
+          f"{g6['现状']} / {g6['优化依据']}")
+    text = json.dumps(data, ensure_ascii=False)
+    check("K9 不再输出已达标、轮换位；点名题竞争难度不适用",
+          all(w not in text for w in ("已达标", "轮换位")) and g3["竞争难度"] == "不适用",
+          "、".join(w for w in ("已达标", "轮换位") if w in text) or g3["竞争难度"])
     t1 = next(t for t in data["topics"] if t["topic"] == "portable solar chargers")
-    check("K9 主题：Lumo 每道题都在、份额领先 → 单一主导", t1["竞争格局"] == "单一主导" and "Lumo" in t1["竞争依据"],
-          f"{t1['竞争格局']} / {t1['竞争依据']}")
-    check("K10 主题档取题的多数档并给出分布", t1["竞争难度"] in ("高", "中", "低") and bool(t1["竞争难度分布"]),
-          t1["竞争难度分布"])
-    check("K11 可先做的题列出优化难度低的题", "G-06" in t1["可先做的题"], t1["可先做的题"])
-    # 每题只剩 1 次回答：出现的竞品全算「每次都在」，轮换位恒为 0，必须不判（Zhiqinghe 2026-11-26）
+    check("K10 主题：Lumo 每道题都在、份额领先 → 单一主导（只作依据）",
+          t1["竞争格局"] == "单一主导" and "Lumo" in t1["竞争依据"], f"{t1['竞争格局']} / {t1['竞争依据']}")
+    check("K11 主题竞争难度、优化难度都取多数档并写分布与现状",
+          t1["竞争难度"] in ("高", "中", "低") and t1["优化难度"] in ("高", "中", "低") and bool(t1["竞争难度分布"])
+          and bool(t1["优化难度分布"]) and bool(t1["现状"]),
+          f"{t1['竞争难度']} / {t1['优化难度']} / {t1['优化难度分布']} / {t1['现状']}")
+    check("K12 可先做的题 = 优化难度低在前、中在后，不含已领先和判高", t1["可先做的题"].startswith("G-06")
+          and "G-01" in t1["可先做的题"] and "G-02" not in t1["可先做的题"] and "G-04" not in t1["可先做的题"],
+          t1["可先做的题"])
+    # 每题只剩 1 次回答：照判，不因次数少而不判（Suda 2026-11-30）
     one = root / "readings-one"
     one.mkdir(exist_ok=True)
     (one / "readings.json").write_text((rd / "readings.json").read_text(encoding="utf-8"), encoding="utf-8")
@@ -405,10 +427,159 @@ def case_difficulty(root: Path, rd: Path):
     run([DIFF, "--readings", one, "--out", out1])
     d1 = json.loads((out1 / "difficulty.json").read_text(encoding="utf-8"))
     g1 = next(r for r in d1["prompts"] if r["question_id"] == "G-01")
-    check("K12 每题只有 1 次回答 → 竞争、优化难度都不判，依据写回答次数不足",
-          g1["竞争难度"] == "不判" and g1["优化难度"] == "不判" and "次回答" in g1["竞争依据"],
-          f"{g1['竞争难度']} / {g1['竞争依据']}")
+    check("K13 每题只有 1 次回答 → 照判、标预判；没给障碍读数时依据写明；竞争难度只按集中度、不判高",
+          g1["优化难度"] in ("高", "中", "低") and g1["预判"] == "预判" and "没给只改官网的障碍读数" in g1["优化依据"]
+          and g1["竞争难度"] != "高" and "稳定性没算" in g1["竞争依据"],
+          f"{g1['优化难度']} / {g1['优化依据']}")
+    # 回答里基本不出现同类品牌 → 品类错位判高
+    nb = root / "readings-nobrand"
+    nb.mkdir(exist_ok=True)
+    (nb / "readings.json").write_text((rd / "readings.json").read_text(encoding="utf-8"), encoding="utf-8")
+    lines = []
+    for line in (rd / "answers.jsonl").read_text(encoding="utf-8").splitlines():
+        a = json.loads(line)
+        if a["question_id"] == "G-01":
+            a["brands"] = []
+        lines.append(json.dumps(a, ensure_ascii=False))
+    (nb / "answers.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    run([DIFF, "--readings", nb, "--out", root / "difficulty-nobrand"])
+    dn = json.loads((root / "difficulty-nobrand" / "difficulty.json").read_text(encoding="utf-8"))
+    g1 = next(r for r in dn["prompts"] if r["question_id"] == "G-01")
+    check("K14 回答基本不推荐同类品牌 → 品类错位，判高（不再不判）",
+          g1["优化难度"] == "高" and "品类错位" in g1["优化依据"], f"{g1['优化难度']} / {g1['优化依据']}")
+    nc = root / "readings-nocog"
+    nc.mkdir(exist_ok=True)
+    (nc / "readings.json").write_text((rd / "readings.json").read_text(encoding="utf-8"), encoding="utf-8")
+    lines = []
+    for line in (rd / "answers.jsonl").read_text(encoding="utf-8").splitlines():
+        a = json.loads(line)
+        a["brands"] = [b for b in a["brands"] if b != "Veyra"]
+        a["official_cited"] = False
+        lines.append(json.dumps(a, ensure_ascii=False))
+    (nc / "answers.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    run([DIFF, "--readings", nc, "--out", root / "difficulty-nocog"])
+    dc = json.loads((root / "difficulty-nocog" / "difficulty.json").read_text(encoding="utf-8"))
+    g1 = next(r for r in dc["prompts"] if r["question_id"] == "G-01")
+    check("K15 本题、同主题都没提到本品，官网也没被引 → 认知基础无，优化难度高",
+          g1["优化难度"] == "高" and g1["认知基础"] == "无", f"{g1['优化难度']} / {g1['优化依据']}")
 
+
+
+def case_article_touch(root: Path):
+    """文章对题：按 article_touch.py 开头列的出错方式各造一处，不联网（--no-fetch 用清单标题和网址）。"""
+    at = root / "article"
+    at.mkdir(exist_ok=True)
+    prompts = [
+        {"question_id": "P1", "question": "Which countertop water purifier brands work for renters who cannot modify the plumbing?", "优化难度": "中"},
+        {"question_id": "P2", "question": "Which countertop water purifier brands have models shallow enough for a narrow kitchen counter?", "优化难度": "高"},
+        {"question_id": "P3", "question": "Which countertop water purifier brands offer the best warranty and after-sales service?", "优化难度": "中"},
+        {"question_id": "P4", "question": "Which countertop water purifier brands add minerals back into the filtered water?", "优化难度": "低"},
+        {"question_id": "P5", "question": "เครื่องกรองน้ำยี่ห้อไหนดี", "优化难度": "中"},
+        {"question_id": "P6", "question": "Is Veyra reliable?", "优化难度": "不适用"},
+    ]
+    (at / "difficulty.json").write_text(json.dumps({"prompts": prompts}, ensure_ascii=False), encoding="utf-8")
+    with (at / "articles.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["url", "published", "title"])
+        w.writerow(["https://veyra.example/en-sg/blogs/news/renters-plumbing", "2026-10-01",
+                    "Countertop Water Purifiers for Renters Who Can't Modify the Plumbing"])
+        w.writerow(["https://veyra.example/en-hk/blogs/news/renters-plumbing", "2026-10-01",
+                    "Countertop Water Purifiers for Renters Who Can't Modify the Plumbing"])
+        w.writerow(["https://veyra.example/blogs/news/shallow-purifier-narrow-counter", "2026-10-02", ""])
+        w.writerow(["https://veyra.example/blogs/news/mineral-water-guide", "2026-12-01",
+                    "Minerals Added Back Into Filtered Water"])
+    run([ARTICLE, "--articles", at / "articles.csv", "--baseline", at, "--out", at / "out", "--retest-date", "2026-10-23",
+         "--no-fetch"])
+    rows = {r["question_id"]: r for r in csv.DictReader((at / "out" / "touched-draft.csv").open(encoding="utf-8-sig"))}
+    arts = list(csv.DictReader((at / "out" / "articles.csv").open(encoding="utf-8-sig")))
+    check("A1 标题写到条件 → 是；品类词不算条件", rows["P1"]["touched"] == "是" and rows["P3"]["touched"] == "否",
+          f"P1={rows['P1']['touched']} P3={rows['P3']['touched']} / {rows['P1']['basis']}")
+    check("A2 同一篇的地区版本去重、复测后才发的不算",
+          sum(1 for a in arts if a["source"] == "不算") == 2 and rows["P4"]["touched"] == "否",
+          "; ".join(f"{a['url']}:{a['fetch']}" for a in arts if a["source"] == "不算"))
+    check("A3 只能靠网址判的文章最多给待判", rows["P2"]["touched"] == "待判", f"{rows['P2']['touched']} / {rows['P2']['basis']}")
+    check("A4 非拉丁题面 → 待判并写原因；点名题不出", rows["P5"]["touched"] == "待判" and "拉丁" in rows["P5"]["basis"]
+          and "P6" not in rows, rows["P5"]["basis"])
+    # 草稿里有待判时 backtest 拒绝
+    (at / "base").mkdir(exist_ok=True)
+    (at / "base" / "difficulty.json").write_text(json.dumps({"prompts": [
+        {"question_id": "P1", "question": "q", "优化难度": "低", "现状": "已出现", "detail": {"target_rate": 0.2, "n": 5}}]},
+        ensure_ascii=False), encoding="utf-8")
+    (at / "after.csv").write_text("question_id,answers,mentioned\nP1,5,3\n", encoding="utf-8")
+    proc = run([BACKTEST, "--baseline", at / "base", "--after", at / "after.csv", "--touched", at / "out" / "touched-draft.csv",
+                "--out", at / "bt"])
+    check("A5 草稿还有待判 → backtest 停下并列题号", proc.returncode != 0 and "没定是 / 否" in (proc.stdout + proc.stderr),
+          (proc.stdout + proc.stderr)[-200:])
+
+
+def case_backtest(root: Path):
+    """难度回测：按 backtest_difficulty.py 开头列的 8 种出错方式各造一处。"""
+    bt = root / "backtest"
+    bt.mkdir(exist_ok=True)
+    prompts = []
+    # 低档 6 道、高档 6 道、中档 3 道；1 道已领先；1 道点名题；1 道复测缺；1 道题面改过
+    for i in range(6):
+        prompts.append({"question_id": f"L{i}", "question": f"low {i}", "优化难度": "低", "竞争难度": "低", "现状": "已出现",
+                        "认知基础": "有", "detail": {"target_rate": 0.2, "n": 5}})
+        prompts.append({"question_id": f"H{i}", "question": f"high {i}", "优化难度": "高", "竞争难度": "高", "现状": "未出现",
+                        "认知基础": "无", "detail": {"target_rate": 0.0, "n": 5}})
+    for i in range(3):
+        prompts.append({"question_id": f"M{i}", "question": f"mid {i}", "优化难度": "中", "竞争难度": "中", "现状": "未出现",
+                        "认知基础": "弱", "detail": {"target_rate": 0.0, "n": 5}})
+    prompts += [
+        {"question_id": "TOP", "question": "top", "优化难度": "低", "竞争难度": "中", "现状": "已领先", "detail": {"target_rate": 1.0, "n": 5}},
+        {"question_id": "NAMED", "question": "is Veyra good", "优化难度": "不适用", "竞争难度": "不适用", "现状": "—", "detail": {}},
+        {"question_id": "GONE", "question": "gone", "优化难度": "低", "竞争难度": "低", "现状": "已出现", "detail": {"target_rate": 0.2, "n": 5}},
+        {"question_id": "EDIT", "question": "old wording", "优化难度": "高", "竞争难度": "高", "现状": "未出现", "detail": {"target_rate": 0.0, "n": 5}},
+    ]
+    (bt / "difficulty.json").write_text(json.dumps({"prompts": prompts}, ensure_ascii=False), encoding="utf-8")
+    after = [("L%d" % i, 10, 6, "low %d" % i) for i in range(6)] + [("H%d" % i, 10, 0, "high %d" % i) for i in range(6)]
+    after += [("M%d" % i, 10, 2, "mid %d" % i) for i in range(3)]
+    after += [("TOP", 10, 9, "top"), ("NAMED", 10, 10, "is Veyra good"), ("EDIT", 10, 5, "new wording")]
+    with (bt / "after.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["question_id", "answers", "mentioned", "question"])
+        w.writerows(after)
+    with (bt / "touched.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["question_id", "touched"])
+        for i in range(6):
+            w.writerow([f"L{i}", "是"])
+            w.writerow([f"H{i}", "是"])
+        for i in range(3):
+            w.writerow([f"M{i}", "否"])
+    ledger = bt / "ledger.csv"
+    proc = run([BACKTEST, "--baseline", bt, "--after", bt / "after.csv", "--touched", bt / "touched.csv",
+                "--out", bt / "out", "--client", "Veyra", "--note", "模型换过", "--ledger", ledger])
+    data = json.loads((bt / "out" / "backtest.json").read_text(encoding="utf-8"))
+    md = (bt / "out" / "backtest.md").read_text(encoding="utf-8")
+    check("B1 退出码 0、三份产物都在", proc.returncode == 0 and all(
+        (bt / "out" / f).exists() for f in ("backtest.md", "backtest.json", "rows.csv")), proc.stdout + proc.stderr)
+    check("B2 复测缺的题、题面改过的题列出且剔除", data["missing_in_after"] == ["GONE"] and data["reworded"] == ["EDIT"],
+          f"{data['missing_in_after']} / {data['reworded']}")
+    check("B3 点名题不进、已领先单列不比", data["rows"] == 16 and data["leading"] == 1, f"rows={data['rows']} leading={data['leading']}")
+    g = data["groups"]["补了内容"]["优化难度"]
+    check("B4 按补没补内容分组，检验只看补了内容的一组", "补了内容" in data["groups"] and "没补内容" in data["groups"]
+          and "中" not in g["levels"] and "← 检验难度看这一组" in md, str(list(g["levels"])))
+    check("B5 低档 6/6 出现、高档 0/6 → 方向一致且显著（Fisher）", g["verdict"][0] == "方向一致（显著）"
+          and "p=0.002" in g["verdict"][1], g["verdict"][1])
+    check("B6 两期变化写进报告", "模型换过" in md, md[:200])
+    run([BACKTEST, "--baseline", bt, "--after", bt / "after.csv", "--touched", bt / "touched.csv",
+         "--out", bt / "out", "--client", "Veyra", "--ledger", ledger])
+    check("B7 台账每题一行；同一客户重跑替换不重复", ledger.exists() and len(ledger.read_text(encoding="utf-8-sig").splitlines()) == 17,
+          str(len(ledger.read_text(encoding="utf-8-sig").splitlines())) if ledger.exists() else "无台账")
+    # 没给 touched：写明不能检验
+    run([BACKTEST, "--baseline", bt, "--after", bt / "after.csv", "--out", bt / "out2"])
+    md2 = (bt / "out2" / "backtest.md").read_text(encoding="utf-8")
+    check("B8 没给补了哪些题 → 写明不能检验", "不能检验难度判得准不准" in md2, md2[:200])
+    # 每档不到 5 道：样本不足
+    small = [r for r in after if r[0] in ("L0", "L1", "H0", "H1", "M0")]
+    with (bt / "after-small.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["question_id", "answers", "mentioned", "question"])
+        w.writerows(small)
+    proc = run([BACKTEST, "--baseline", bt, "--after", bt / "after-small.csv", "--out", bt / "out3"])
+    check("B9 能对上的题不到基线可判题的一半 → 退出码 2", proc.returncode == 2, proc.stdout)
 
 SITE_PAGES = {
     "/": "<html><body><h1>Veyra solar</h1><p>Veyra SolarPack 20 delivers 20 W of power.</p>"
@@ -612,6 +783,8 @@ def main() -> int:
         case_pages(tmp, rd)
         case_outputs(tmp, rd)
         case_difficulty(tmp, rd)
+        case_backtest(tmp)
+        case_article_touch(tmp)
         site_out = case_facts(tmp)
         case_trace(tmp, rd, site_out)
     finally:

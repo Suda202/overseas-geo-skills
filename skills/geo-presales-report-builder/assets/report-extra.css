@@ -700,6 +700,7 @@ hr.answer-rule {
 .diff-tag.diff-hi{background:#f3dcd5;color:var(--red)}
 .diff-tag.diff-mid{background:#f2e6cf;color:var(--amber)}
 .diff-tag.diff-lo{background:#dde8df;color:var(--green)}
+.diff-pattern{display:inline-block;margin:0 6px 2px 0;padding:1px 7px;border-radius:9px;background:#e6e9ef;color:#3d4655;font-size:12px;font-weight:600;white-space:nowrap}
 .drawer-diff{margin:0 0 6px;padding:0;list-style:none}
 .drawer-diff li{margin:6px 0;color:var(--ink-2);font-size:13.5px;line-height:1.65}
 .drawer-diff li b{margin-right:6px;color:var(--ink)}

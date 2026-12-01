@@ -21,7 +21,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 | 引用域名补判流程与数据：开放品牌官网推断、待判域名收集、补证据、判读自检、品牌站索引与品类归一 | `scripts/infer_brand_domains.py`、`collect_domain_candidates.py`、`enrich_domain_candidates.py`、`check_domain_judgments.py`、`build_brand_site_index.py`；数据在 `assets/`（`domain-categories.json` 共享缓存、`domain-categories-meta.json` 判读依据、`domain-brand-sites.json`、`category-taxonomy.json`）；流程见 [domain-judging-workflow.md](references/domain-judging-workflow.md)。2026-11-18 从 geo-presales-report-builder 迁来；旧路径软链 2026-11-27 已删 |
 | 品类级开放品牌词表 | `assets/brand_lexicon.<品类>.json`（2026-11-18 从 geo-presales-report-builder 迁来） |
 | 试跑品牌计数：发现题、替代题每个平台答案点了几个品牌 | `scripts/trial_brand_count.py`（2026-11-18 从 geo-monitoring 迁来） |
-| 题库与试跑目录的公共读法：读题库、找试跑目录、按 manifest 归题、同类品牌与官网匹配 | `scripts/geo_presales_core/runs.py`；品牌计数、可改变性、缺口诊断都用这一份 |
+| 题库与试跑目录的公共读法：读题库、找试跑目录、按 manifest 归题、同类品牌与官网匹配 | `scripts/geo_presales_core/runs.py`；品牌计数、只改官网的障碍读数、缺口诊断都用这一份 |
 | 临时引用统计：采集目录 → 来源类别、域名榜、品牌官网、按主题和逐题的官网引用份额与引用率，带同一道门禁 | `scripts/citation_sources.py`；试跑读数、单次分析用它，不要自己另写统计脚本 |
 | 指标计算：提及率、声量份额、平均位置、引用份额、官网引用率、商品卡三项 | `scripts/geo_presales_core/metrics.py`、`deterministic.py`、`shopping.py` |
 | 每个指标用哪批样本、对客户能叫什么名字 | [metric-scope-and-copy-contract.md](references/metric-scope-and-copy-contract.md) |
@@ -37,7 +37,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 
 - 品牌名本身自动算一条别名。
 - 目标品牌的 `domains` 只用品牌方在提报表、品牌资料或 Case 里给的域名，不按页面标题、注册信息等线索自行扩充。答案里出现疑似品牌站（子域名、旧站、地区站、页面标题带品牌名的站）时，先列出来交品牌方确认，确认前按普通域名判类（2026-11-24 DataOceanAI：infinityai.ai 被误加进品牌官网，15 次引用被算成品牌官网引用）。
-- `same_category`（可选）：是否和本品卖同一类东西。目标品牌和配置竞品默认是；开放品牌没写时，**引用来源分类按同类算**（官网计入「竞品网站」，2026-11-27 起），别的品类厂商写 `false`（车载屏客户的便携导航仪品牌）。**每个开放品牌都要判，不能只判有引用链接的**：这个标记决定官网算不算「竞品网站」，也决定难度、可改变性、缺口诊断里谁算同类竞品；诊断这几个消费者按显式标注取同类（没写按非同类，保守处理）。判法是看买家能不能在这家买到本品类的东西，卖工具或平台的、卖下游产品的、招聘兼职站都判 `false`（2026-11-24 DataOceanAI：CVAT、Databricks、Mobileye、AITraining.jobs）。`geo-monitoring` 的可改变性用它判品类错位、认竞品官网。
+- `same_category`（可选）：是否和本品卖同一类东西。目标品牌和配置竞品默认是；开放品牌没写时，**引用来源分类按同类算**（官网计入「竞品网站」，2026-11-27 起），别的品类厂商写 `false`（车载屏客户的便携导航仪品牌）。**每个开放品牌都要判，不能只判有引用链接的**：这个标记决定官网算不算「竞品网站」，也决定优化难度、障碍读数、缺口诊断里谁算同类竞品；诊断这几个消费者按显式标注取同类（没写按非同类，保守处理）。判法是看买家能不能在这家买到本品类的东西，卖工具或平台的、卖下游产品的、招聘兼职站都判 `false`（2026-11-24 DataOceanAI：CVAT、Databricks、Mobileye、AITraining.jobs）。`geo-monitoring` 的可改变性用它判品类错位、认竞品官网。
 - `case_sensitive_aliases`：品牌名或别名本身是普通词或缩写时（ERA / era、AVG / avg），把要认的大小写写法逐个列出；原文写法与名单里某个写法逐字相同才算提及。名单对词表内外所有品牌生效（目标品牌、配置竞品、开放品牌），售前报告、监测基线、试跑计数、情感抽取读的是同一份。
 - 同一别名只归一个品牌：报告数据层按首次登记的品牌归属、丢弃后来的重名；core 配置入口遇到重名直接报错。
 - **别名收什么**（每个客户、每个品牌各自补，目标品牌由品牌方填，竞品由我们或 AI 查官网补、人工确认，不做跨客户共享）：
@@ -45,7 +45,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
   - 不收：带品牌名的产品名（Botslab G980H，品牌名已能认出）；只差大小写、空格、连字符的写法；型号清单；通用品类词（Calipers、CMM，会把整个品类算给一个品牌）。
   - 易混淆、不能算作本品牌的名称（同集团其他品牌、同名公司、被收购后单独经营的品牌）不进别名，由品牌方逐案确认。
   - 出报告前跑 `scripts/reconcile_brand_recognition.py` 查拼写漏判和常用词误判。词表里没有的、不含品牌名的产品名它查不到，要看 `mine_brand_lexicon.py` 列出的未知大写词。
-- **开放品牌不漏收**（2026-11-20）：每次用词表算指标前（售前报告、试跑计数、基线、可改变性、缺口诊断），对这批采集跑 `mine_brand_lexicon.py --collect-dir <一个或多个采集目录> --lexicon <词表> --check`。A 档是词表没收、但在答案推荐位（加粗列表项、编号项、标题、表格第一列的开头）或商品卡上出现过的名字，出现一次也列，必须逐个过：同类厂商收进 `brands` 并写 `same_category`，别的品类品牌也收（写 `same_category: false`），自有 App 或子品牌名（Futubull 之于富途）收成母品牌别名，不是品牌的写进 `stopwords`。退出码 1 表示还有出现在 ≥2 条回答里的 A 档没过。只按出现次数看前几十个会漏长尾厂商：路拓 7 次 231 条回答漏了 12 家同类厂商（平均每答品牌数 2.81→3.03），老虎香港试跑漏了 Futubull（56 条回答）、BiyaPay、华泰等。中文（繁简）品牌按机构后缀（證券、銀行、金融、集團等）从推荐位和加粗片段里挖，繁简写法不同算没收，要把答案里的写法补成别名（老虎香港繁中漏了耀才、華盛、華泰，以及「恆生銀行」「匯豐」「盛寶」这类异写）。泰文、日文、韩文品牌仍挖不出来，要另外人工看。
+- **开放品牌不漏收**（2026-11-20）：每次用词表算指标前（售前报告、试跑计数、基线、障碍读数、缺口诊断），对这批采集跑 `mine_brand_lexicon.py --collect-dir <一个或多个采集目录> --lexicon <词表> --check`。A 档是词表没收、但在答案推荐位（加粗列表项、编号项、标题、表格第一列的开头）或商品卡上出现过的名字，出现一次也列，必须逐个过：同类厂商收进 `brands` 并写 `same_category`，别的品类品牌也收（写 `same_category: false`），自有 App 或子品牌名（Futubull 之于富途）收成母品牌别名，不是品牌的写进 `stopwords`。退出码 1 表示还有出现在 ≥2 条回答里的 A 档没过。只按出现次数看前几十个会漏长尾厂商：路拓 7 次 231 条回答漏了 12 家同类厂商（平均每答品牌数 2.81→3.03），老虎香港试跑漏了 Futubull（56 条回答）、BiyaPay、华泰等。中文（繁简）品牌按机构后缀（證券、銀行、金融、集團等）从推荐位和加粗片段里挖，繁简写法不同算没收，要把答案里的写法补成别名（老虎香港繁中漏了耀才、華盛、華泰，以及「恆生銀行」「匯豐」「盛寶」这类异写）。泰文、日文、韩文品牌仍挖不出来，要另外人工看。
 - **引用域名里补同品类厂商站**（2026-11-27）：正文挖到的品牌只覆盖「回答里被点名的」，厂商官网经常只出现在引用里。冻结词表或补词表时，取最近一份报告数据的 `slices["||"].sources.domains`（按引用次数降序、带类别）和 `<输出名>.domain-candidates.json` 里判成「其他」或未判读的企业站，逐个打开页面判断是不是同品类厂商官网：是就把域名补进对应品牌条目的 `official_domains`（同品类 `same_category: true`，别的品类写 `false`），品牌不在词表就新建开放品牌条目。`assets/domain-brand-sites.json` 的 `known_brand` / `known_categories` 能直接看出这个站是谁家的、做什么品类：**`known_categories` 与本品类一致（经 `category-taxonomy.json` 归一后同一个键）的条目可以直接参考**，把域名补进本客户词表对应品牌；**不同品类的备注只说明「这是一个企业站」，不能拿来判竞品关系**——别的品类里的同行换到本品类是无关厂商。共享缓存只接受六类、不能存 competitor，所以同一个域名换了客户，也要在该客户自己的词表里重新补。验收：`audit_lexicon_domains.py` 通过；重跑 `build_report_data.py` 后这些域名从「其他」进「竞品网站」、「其他」占比下降；`verify_report_data.py` 通过。某 VR 客户补了 VR Star Space、LEKE VR、VART、MoviePower 四家厂商站后竞品网站到 53.9%，补之前这些站全落「其他」。
 - **同一品牌不拆成两条**（2026-11-20）：`--check` 同时查词表里疑似同一品牌的两条——别名重复、一条的别名整词出现在另一条里（Webull ⊂ Webull Hong Kong、Futu ⊂ Futu Securities）、中文别名互相包含（致富 ⊂ 致富證券）、官网域名主标签相同（webull.com / webull.hk）。拆开会把一家的提及分给两条，两条都偏低：老虎港英 Webull 因此从 65.3% 少算成 52.3%。是同一家就合并成一条（各市场站、子公司、App 名都做别名，域名并到一起）；确是两家（中銀香港与中銀國際）写进词表顶层 `distinct_brands: [["A", "B"]]`。
 
