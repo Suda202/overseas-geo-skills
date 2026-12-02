@@ -108,6 +108,14 @@ SKU 版：品牌页进检索、目标 SKU 页不进（如路拓 W702S Plus 发�
 - **负责人**：内容团队、渠道同事，需要品牌方提供材料或产品改动时写品牌方。
 - **不作为动作交出**：同一意图拆出的大量相似 FAQ；批量生成的「最佳 / 对比 / 替代」类内容；与品牌和购买旅程无关的通用概念定义；自己排第一的榜单；只加 Schema、只改排版、加 llms.txt。
 
+## 站级可选动作（不挂断点）
+
+和具体题目无关、任何客户都能顺手做的官网改动写在这里。固定标 P3／可选，只写官网侧、成本低、不承诺效果的动作。
+
+| 动作 | 怎么做 | 判据与边界 | 依据 |
+|---|---|---|---|
+| 官网加 Favorite（收藏）按钮 | 按 Google 的 Favorite button 说明接入 | 只对已经收藏该站的用户生效：这些人的 AI Overviews／AI Mode 结果里，本站更容易作为支持链接出现并带 Favorite 标记；对没接触过品牌的人没有提升，别当可见度增长来卖。用户一年会回访多次的做（媒体、工具、教程、复购型消费品），B2B 和一次性购买跳过。不进 KPI，不写进效果承诺 | Google Search Central 2026-12-01《How to be heard within the AI search conversation》：Favorites 合并 Preferred Sources 与 Discover Follows，原文限定「for those who have favorited you」；Preferred Sources 点击率高 2 倍，同样是收藏人群内的数字 |
+
 ## 旧表里降级的条目
 
 旧表里下面几条动作证据弱，不再作为某个断点的首选动作，只在核对后确有对应问题时写：
