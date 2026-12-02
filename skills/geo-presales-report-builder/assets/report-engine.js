@@ -282,14 +282,7 @@
         return x.entries.length ? (BUCKET[x.entries[0][0]] || "其他") : "其他";
       }
       function domainBucket(domain) {
-        var x = domainTypesOf(domain);
-        if (!x.entries.length) return "其他";
-        if (x.entries.length === 1) return BUCKET[x.entries[0][0]] || "其他";
-        var parts = x.entries.slice(0, 3).map(function (e) {
-          var label = BUCKET[e[0]] || "其他";
-          return (SOURCE_SHORT[label] || label) + Math.floor(e[1] / x.total * 100) + "%";
-        });
-        return "混合（" + parts.join("、") + "）";
+        return domainMajority(domain);
       }
       var domainCounts = [];
       domainTypes.forEach(function (m, d) {

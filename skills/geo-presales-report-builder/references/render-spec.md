@@ -90,7 +90,7 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
 - **接入**:`scripts/attach_diagnosis.py --report report-data.json --diagnosis diagnosis.json --out report-data.json`(原样写进顶层 `diagnosis`);`run_pipeline.py --diagnosis`、基线 config 的 `diagnosis` 键会自动跑这一步(阶段 5d)。
 - **四张诊断卡**:核心洞察、可见度、引用、情感模块末尾各一张,读 `module_insights.<overview|competition|sources|distribution>` 的 `headline` 和 `points`(points 允许 `<strong>`)。模板自动生成的「结论」卡已删(Suda 2026-11-27:只复述看板数字,没有信息量);某个模块没写诊断就不出这张卡,该模块也就没有结论层。
 - **「诊断与行动」模块**(情感之后、问题明细之前)三张表:
-  - 主题诊断 `topics[]`(按分析师给的顺序排,先做的在前):主题 / 优化优先级(`opt_priority` 高中低,没有时退回 `priority`)/ 差在哪 `gap` / 先做什么 `next`。优化优先级由分析师综合需求、AI 认知差距、优化难度判;页面只显示档位,鼠标悬停(或键盘聚焦)在档位标签上弹出理由 `opt_priority_basis`(三行:需求 / AI 认知差距 / 只改官网的效果,用 `\n` 分隔,对客说法,不出「可改变性」等内部用语);`awareness_gap`、`changeability` 留在数据里不显示(Suda 2026-11-24)。悬停浮层与指标 i 提示共用 `bindTips`,任何带 `has-tip` 和 `data-tip` 的元素都能用。
+  - 主题诊断 `topics[]`(按分析师给的顺序排,先做的在前):主题 / 优化优先级(`opt_priority` 高中低,没有时退回 `priority`)/ 差在哪 `gap` / 做什么 `next`。优化优先级由分析师综合需求、AI 认知差距、优化难度判;页面只显示档位,鼠标悬停(或键盘聚焦)在档位标签上弹出理由 `opt_priority_basis`(三行:需求 / AI 认知差距 / 只改官网的效果,用 `\n` 分隔,对客说法,不出「可改变性」等内部用语);`awareness_gap`、`changeability` 留在数据里不显示(Suda 2026-11-24)。悬停浮层与指标 i 提示共用 `bindTips`,任何带 `has-tip` 和 `data-tip` 的元素都能用。
   - AI 说错或说不清的品牌事实 `conflicts[]`:事项 `item` / AI 怎么说 `ai_says` / 官网怎么写 `site_says` / 影响 `impact` / 怎么改 `fix`。只放有影响的几条。
   - 行动清单 `missing_pages[]`:优先级 `priority`(P0–P3 或「可选」,窄列)/ 要做什么 `page`(前面带类型小标签 `type`)/ 放在哪 `where` / 为什么 `evidence`(末尾附参照 `reference`,网址只显示域名,点开新窗口)。
 - 诊断内容是全量口径,不随筛选变化;不写口径说明。`scope_note`、`actions` 字段已停用(旧数据里有也不显示)。
