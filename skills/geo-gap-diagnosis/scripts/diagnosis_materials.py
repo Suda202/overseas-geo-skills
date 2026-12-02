@@ -213,6 +213,7 @@ def main(argv=None) -> int:
             "official_cited": 0,
             "competitor_pages": Counter(),
             "third_pages": Counter(),
+            "target_hits": [],
         }
 
     raw_cache: dict[str, dict] = {}
@@ -243,6 +244,14 @@ def main(argv=None) -> int:
         bucket["answers"] += 1
         if row.get("target_mentioned"):
             bucket["target_mentioned"] += 1
+            # 逐条列出本品在这个主题被提到的题、平台、位置和被引的官网页，
+            # 写「品牌在这个主题没出现 / 不在名单」之前先看这一栏
+            bucket["target_hits"].append({
+                "question_id": qid,
+                "platform": row.get("platform") or "",
+                "position": row.get("target_position"),
+                "official_cited_urls": row.get("official_cited_urls") or [],
+            })
         if row.get("official_retrieved"):
             bucket["official_retrieved"] += 1
         if row.get("official_cited"):
@@ -345,6 +354,7 @@ def main(argv=None) -> int:
             "official_cited": bucket["official_cited"],
             "top_competitor_pages": [[u, n] for u, n in bucket["competitor_pages"].most_common(8)],
             "top_third_pages": [[u, n] for u, n in bucket["third_pages"].most_common(8)],
+            "target_hits": bucket["target_hits"],
         }
         if page_rows is not None:
             gaps = page_gaps_by_topic.get(topic) or Counter()
@@ -396,6 +406,11 @@ def render_md(materials: dict) -> str:
             f"- 读数：回答 {item['answers']} 条，品牌被提及 {item['target_mentioned']} 条，"
             f"官网进检索 {item['official_retrieved']} 条，官网被引 {item['official_cited']} 条；"
             f"主要提示词类型 {item['prompt_type'] or '未标'}")
+        hits = item.get("target_hits") or []
+        lines.append("- 本品被提及的回答：" + ("无" if not hits else ""))
+        for hit in hits:
+            cited = "、".join(hit["official_cited_urls"]) if hit["official_cited_urls"] else "未引官网"
+            lines.append(f"  - [{hit['question_id']}] {hit['platform']}，正文第 {hit['position'] or '?'} 位；{cited}")
         lines.append("- 竞品被引页面：")
         lines.extend("  " + line for line in fmt_pages(item["top_competitor_pages"]))
         lines.append("- 第三方被引页面：")

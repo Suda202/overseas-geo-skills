@@ -133,9 +133,9 @@
   }
   function catTag(name) {
     if (!name) return "";
-    // 同一根域名下多种类型时，数据层给「混合（媒体62%、其他38%）」，样式按「混合」走，原文放提示里
+    // 类别只保留固定 7 类；旧数据若残留「混合」，归到「其他」，不再渲染混合标签
     if (String(name).indexOf("混合") === 0) {
-      return '<span class="cat-tag cat-混合" title="' + esc(name) + '">' + esc(name) + "</span>";
+      return '<span class="cat-tag cat-其他" title="' + esc(name) + '">其他</span>';
     }
     return '<span class="cat-tag cat-' + esc(name) + '">' + esc(name) + "</span>";
   }
@@ -1076,6 +1076,9 @@
       var el = document.getElementById(id);
       if (!el) return;
       if (!rows.length) {
+        // AI 说错的品牌事实可以一条都没有（AI 没提到的事实不算冲突），空表整块藏掉，不显示「暂无」
+        var panel = id === "diagConflicts" && el.closest ? el.closest(".panel") : null;
+        if (panel) { panel.style.display = "none"; return; }
         el.innerHTML = head + '<tbody><tr><td class="empty" colspan="' + cols + '">暂无</td></tr></tbody>';
         return;
       }
@@ -1084,7 +1087,7 @@
     // 主题诊断只显示一个「优化优先级」：分析师综合需求、AI 认知差距、可改变性判（Suda 2026-11-24）；
     // 三项依据留在 diagnosis.json（opt_priority_basis、awareness_gap、changeability）供内部查，不进页面
     table("diagTopics",
-      '<thead><tr><th>主题</th><th class="center">优化优先级</th><th>差在哪</th><th>先做什么</th></tr></thead>',
+      '<thead><tr><th>主题</th><th class="center">优化优先级</th><th>差在哪</th><th>做什么</th></tr></thead>',
       (DIAG.topics || []).map(function (t) {
         // 优先级标签悬停显示理由（opt_priority_basis，多行用 \n 分隔），和指标 i 提示同一个浮层；键盘可聚焦
         var lvl = t.opt_priority || t.priority;

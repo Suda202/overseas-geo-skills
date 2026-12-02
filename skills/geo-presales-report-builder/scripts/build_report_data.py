@@ -243,20 +243,14 @@ def domain_bucket(counter) -> tuple[str, str]:
     """可注册域名下的来源类型 → (展示文案, 多数类型)。
 
     同一根域名下若是不同类型（如 example.com 企业站 + blog.example.com 媒体），
-    标「混合」并给出占比，不拿多数类型掩盖差异（Suda 2026-11-18）。
+    取引用次数最多的一类；类别只保留固定 7 类，不出「混合」（Suda 2026-12-02 撤）。
     """
     if not counter:
         return "其他", "other"
-    total = sum(counter.values()) or 1
-    majority = counter.most_common(1)[0][0]
-    if len(counter) == 1:
-        return SOURCE_BUCKET.get(majority, ("其他", ""))[0], majority
     ordered = sorted(counter.items(), key=lambda kv: (
         -kv[1], SOURCE_BUCKET_ORDER.index(SOURCE_BUCKET.get(kv[0], ("其他", ""))[0])))
-    parts = "、".join(f"{SOURCE_SHORT.get(SOURCE_BUCKET.get(k, ('其他', ''))[0], '其他')}"
-                      f"{int(v / total * 100)}%"
-                      for k, v in ordered[:3])
-    return f"混合（{parts}）", majority
+    majority = ordered[0][0]
+    return SOURCE_BUCKET.get(majority, ("其他", ""))[0], majority
 COMPETITION_FILLS = ["blue", "cyan", "green", "amber", "red"]
 # 可见度与情感共用的展示品牌行数目标：本品和配置竞品先占位，剩余名额按提及率补给开放品牌；
 # 配置竞品超过这个数时全留，不截断本品或配置竞品（Suda 2026-11-27）。
@@ -2284,14 +2278,17 @@ def build_details(collect_dir: Path, config: dict, regions: list[str], bank: dic
                         ranked.append((spans[0]["start"], obj))
                 # 目标品牌置顶，其余按正文首次出现位置排序
                 ranked.sort(key=lambda item: (item[1]["object_id"] != "target", item[0]))
+                # 目标品牌置顶只是展示顺序；rank 必须是正文首次出现的真实位置，
+                # 否则抽屉里目标品牌永远显示第 1（IOTCOMM 2026-12-02：实际第 3、第 4）
+                true_rank = {id(obj): i for i, (_, obj) in enumerate(sorted(ranked, key=lambda item: item[0]), 1)}
                 brands = [
                     {
                         "name": obj["canonical_name"] + (" ★" if obj["object_id"] == "target" else ""),
                         "domain": (obj["official_domains"] or [""])[0],
-                        "rank": index,
+                        "rank": true_rank[id(obj)],
                         "target": obj["object_id"] == "target",
                     }
-                    for index, (_, obj) in enumerate(ranked, 1)
+                    for _, obj in ranked
                 ]
                 # 单条回答的引用份额：与明细表 records[].citation_share、sources、KPI 完全同源。
                 # 必须复用 _citation_entries（正文 pill + 缺定义行按位置回退平台字段 + 平台内链

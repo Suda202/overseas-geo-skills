@@ -306,7 +306,12 @@ def main(argv=None) -> int:
     for q in questions:
         qid = q["question_id"]
         prio, prio_src = priority_of(q, topics, override)
-        item = {"question_id": qid, "question": cd.q_text(q), "topic": q.get("topic") or q.get("topic_id") or "",
+        # 题只带 topic_id（T1…）时，用题库 config.topics 换成真实主题名：素材和诊断都按报告里的主题名写，
+        # 只给编号会让分析师手工对回主题名、对错主题（IOTCOMM 2026-12-02）
+        topic_name = q.get("topic") or ""
+        if not topic_name or topic_name == q.get("topic_id"):
+            topic_name = (topics.get(str(q.get("topic_id") or topic_name)) or {}).get("topic") or topic_name
+        item = {"question_id": qid, "question": cd.q_text(q), "topic": topic_name or q.get("topic_id") or "",
                 "topic_id": q.get("topic_id") or "", "prompt_type": q.get("prompt_type") or q.get("intent") or "",
                 "named": is_named(q), "priority": prio, "priority_source": prio_src,
                 "constraints": q.get("constraints") or [], "sku_fit": sku_fit.get(qid) or [], "platforms": {}}
