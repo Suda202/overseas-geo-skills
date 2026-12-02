@@ -126,7 +126,7 @@ AIO 的 `task_result.products[]` 不计：Scrapeless 文档把 AI 概览内的�
 
 - 域名维度（域名榜、引用份额）按**可注册域名**聚合，`www.`、`blog.`、`m.`、不同国家子域都归到同一个站；`registrable_domain` 负责这一步。
 - 来源类型按 **hostname** 判，允许同一根域名下不同类型。
-- 聚合后若一个根域名下出现多种类型，展示为「混合（媒体 62%、其他 38%）」，不拿多数类型掩盖差异。
+- 聚合后若一个根域名下出现多种类型，取引用次数最多的一类；类别只保留固定 7 类，不出「混合」。
 - 品牌归属（自有/竞品）不看子域继承，只按 Case 与词表的官网域名匹配：`ke.example-brand.com` 与 `ng.example-brand.com` 共享站点类型，但纳入自有引用统计要看项目配置的市场。
 
 实现只有一处：`scripts/geo_presales_core/sources.py` 的 `classify_source`。报告数据层（引用模块和回答抽屉）、监测基线、临时统计都调它。

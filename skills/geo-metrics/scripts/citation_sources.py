@@ -152,8 +152,8 @@ def main(argv=None) -> int:
     total = len(all_c)
     cat = Counter(c["source_type"] for c in all_c)
     cat_ans = Counter(t for _, _, cs in answers for t in {c["source_type"] for c in cs})
-    # 域名维度按可注册域名聚合（www./blog./m. 归到同一个站），来源类型按 hostname 判，
-    # 同一根域名下出现多种类型时标「混合」并给占比（2026-11-18）。
+    # 域名维度按可注册域名聚合（www./blog./m. 归到同一个站），来源类型按 hostname 判。
+    # 同一根域名下出现多种类型时取引用次数最多的一类，类别只保留固定 7 类（Suda 2026-12-02 撤「混合」）。
     def rdom(c):
         return c.get("registrable_domain") or registrable_domain(c["host"])
 
@@ -163,17 +163,15 @@ def main(argv=None) -> int:
     for c in all_c:
         dom_types[rdom(c)][c["source_type"]] += 1
 
-    SHORT = {"brand_official": "自有", "competitor_official": "竞品", "media_review": "媒体",
-             "ugc": "社交", "press_release": "新闻稿", "institutional": "机构", "other": "其他"}
+    TYPE_ORDER = ["brand_official", "competitor_official", "media_review", "ugc",
+                  "press_release", "institutional", "other"]
 
     def type_label(counter):
         if not counter:
             return "其他"
-        total = sum(counter.values()) or 1
-        if len(counter) == 1:
-            return SOURCE_TYPES.get(next(iter(counter)), "其他")
-        parts = "、".join(f"{SHORT.get(k, '其他')}{round(v / total * 100)}%" for k, v in counter.most_common(3))
-        return f"混合（{parts}）"
+        ordered = sorted(counter.items(), key=lambda kv: (
+            -kv[1], TYPE_ORDER.index(kv[0]) if kv[0] in TYPE_ORDER else len(TYPE_ORDER)))
+        return SOURCE_TYPES.get(ordered[0][0], "其他")
 
     def hits(host, doms):
         return any(domain_matches(host, d) for d in doms)

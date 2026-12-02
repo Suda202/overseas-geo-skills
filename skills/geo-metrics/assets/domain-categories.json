@@ -86,6 +86,7 @@
  "aoocci.com.in": "media_review",
  "aooccitech.com": "other",
  "aosbath.com": "other",
+ "aosulife.com": "other",
  "apacvision.com": "press_release",
  "apecwater.com": "other",
  "apenquotes.wordpress.com": "media_review",
@@ -1226,6 +1227,7 @@
  "sectorxusa.com": "other",
  "securities.io": "media_review",
  "securitiesfinancetimes.com": "media_review",
+ "securitycamlab.com": "media_review",
  "seedly.sg": "ugc",
  "sekin.in": "media_review",
  "selfhostatlas.com": "media_review",
@@ -1632,5 +1634,13 @@
  "zerowater.com": "other",
  "zhefinance.com": "media_review",
  "zhihu.com": "ugc",
- "zipcheckup.com": "media_review"
+ "zipcheckup.com": "media_review",
+ "talq-consortium.org": "institutional",
+ "ifactoryapp.com": "other",
+ "tenderytics.com": "other",
+ "ppp.worldbank.org": "institutional",
+ "ameresco.com": "other",
+ "worldbank.org": "institutional",
+ "documents.worldbank.org": "institutional",
+ "openknowledge.worldbank.org": "institutional"
 }

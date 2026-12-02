@@ -10829,5 +10829,19 @@
   "confidence": "medium",
   "source": "ai",
   "verified_at": "2026-11-26"
+ },
+ "aosulife.com": {
+  "category": "other",
+  "evidence": "AOSU 官网（Home Security Systems | Cameras & Doorbells）；产品 sitemap 54 条无行车记录仪，属家庭安防品类，不是行车记录仪项目的竞品。家庭安防项目应在 Case/词表配 aosu 官网，届时按竞品网站算。",
+  "confidence": "high",
+  "source": "ai",
+  "verified_at": "2026-12-02"
+ },
+ "securitycamlab.com": {
+  "category": "media_review",
+  "evidence": "独立评测站（首页自述 Independent, research-based home security camera reviews and buying guides）；被引页面 /best/best-dash-cam/ 为 Viofo、Garmin、Vantrue、Nextbase 的横评榜单",
+  "confidence": "high",
+  "source": "ai",
+  "verified_at": "2026-12-02"
  }
 }
