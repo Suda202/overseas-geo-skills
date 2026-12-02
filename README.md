@@ -1,6 +1,6 @@
 # 海外 GEO Skills
 
-6 个 Skill 加一个共享目录 `shared/`，每项能力只由一个 Skill 负责。`.agents/skills/` 是内部真源，本仓库是发布副本；改动从真源推向仓库。
+10 个 Skill 加一个共享目录 `shared/`，每项能力只由一个 Skill 负责。前 6 个跑诊断报告链路，后 4 个跑签约后的生文链路。`.agents/skills/` 是内部真源，本仓库是发布副本；改动从真源推向仓库。
 
 | Skill | 一句话 |
 | --- | --- |
@@ -10,6 +10,10 @@
 | `geo-presales-report-builder` | 报告数据层与 HTML 渲染 |
 | `geo-gap-diagnosis` | 缺口诊断；售前报告的「诊断与行动」也由它写 |
 | `geo-presales-pipeline` | 售前全链路编排，只排阶段和暂停点，零口径 |
+| `geo-article-research` | 生文调研：关键词意图、GEO 画像、竞品核实、高引用页拆解 |
+| `geo-article-plan` | 生文规划：Content Brief、结构 DNA、标题候选、逐篇大纲 |
+| `geo-article-write` | 生文写作：按大纲写英文正文，标准版 / 品牌版 / 无营销知识库版 |
+| `geo-article-polish` | 生文质检：清洗、链接校验、社交帖兜底、机械质检 |
 
 ## 从 0 到 1：生词 → 采集 → 生成 HTML 报告
 
@@ -46,6 +50,36 @@ python3 scripts/run_pipeline.py \
 - **词表是分母**：提及率排名与声量份额按全部纳入品牌算，`--lexicon` 必填。
 - **译文必做**：抽屉里逐批翻成中文，缺 `<批次>-zh.json` 会暂停。
 
+## 从 0 到 1：生文 → 调研 → 规划 → 写作 → 质检
+
+签约后的内容生产用 `geo-article-*` 四个 Skill。起点是词包、企业/产品资料和知识库，产物是可直接发布的英文文章。
+
+| 阶段 | 做什么 | Skill | 产物 |
+| --- | --- | --- | --- |
+| 1 调研 | 关键词意图分类 → AI 问答结构 → GEO 画像 → 竞品核实；有诊断产物时先拆高引用页与推荐理由 | `geo-article-research` | 画像、竞品清单、`topic_brief` / `serp_brief` |
+| 2 规划 | 先写 Content Brief（写什么、给谁看、依据哪些事实），再定结构、标题候选与逐篇大纲 | `geo-article-plan` | `content_brief` + 逐篇大纲 |
+| 3 写作 | 按大纲写英文正文；标准版、品牌版、无营销知识库版分开 | `geo-article-write` | 文章 JSON |
+| 4 质检 | 合并、违禁词清洗、链接可用性校验与替换、社交帖形态兜底、机械质检 | `geo-article-polish` | 可发布稿 + 质检报告 |
+
+- 有 `geo-gap-diagnosis` 产物时，调研按主题拆高引用页、AI 推荐原句和本品事实错误；没有采集数据时退回 SERP 拆解，不当成「照着前 10 写」。拆解命令：
+
+```bash
+python3 skills/geo-article-research/scripts/topic_citation_brief.py --diag <诊断目录> --out <诊断目录>/topic-brief
+```
+
+- 字数以 Brief 给的区间为准；社交渠道 ≤350 词、0 链接，问答社区 300–450 词、0 链接是硬规则。
+- 作者署名只用客户真人或 Editorial Team；官网写不写竞品由 `site_competitor_policy` 决定。
+- 质检对事实错误、虚构证据、不具备能力三项一票否决。
+
+机械质检可单独跑：
+
+```bash
+python3 skills/geo-article-polish/scripts/mechanical_check.py <文章文件...>
+python3 skills/geo-article-polish/evals/e2e_mechanical_check.py   # 10 条用例，不联网
+```
+
+`geo-article-research` 的 ChatGPT 接口配置走环境变量 `CHATGPT_API_KEY`、`CHATGPT_API_BASE`、`CHATGPT_MODEL`，不提交 `.env`。
+
 ## 每个 Skill 负责什么
 
 | Skill | 负责 | 交给谁 |
@@ -56,6 +90,10 @@ python3 scripts/run_pipeline.py \
 | `geo-presales-report-builder` | 数据层、情感与诊断接入、HTML 渲染、校验与对账 | 指标公式、采集、诊断内容 |
 | `geo-gap-diagnosis` | 售前「诊断与行动」素材与写法；售后缺口诊断与优化机会表 | 采集、指标口径、写内容本身 |
 | `geo-presales-pipeline` | 阶段顺序、断点续跑、暂停点分派 | 所有口径与实现都在被调 Skill |
+| `geo-article-research` | 关键词意图、GEO 画像、竞品核实、高引用页与推荐理由拆解 | 规划（`geo-article-plan`） |
+| `geo-article-plan` | Content Brief、结构、标题候选、逐篇大纲 | 写作（`geo-article-write`） |
+| `geo-article-write` | 按大纲写英文正文（标准版 / 品牌版 / 无营销知识库版） | 质检（`geo-article-polish`） |
+| `geo-article-polish` | 合并、清洗、链接校验、社交帖兜底、机械质检 | 客户发布 |
 
 ## 常用命令
 
@@ -95,6 +133,7 @@ python3 -m pytest -q skills/geo-presales-report-builder/tests
 python3 -m unittest discover -s skills/geo-prompt-selection-builder/scripts -p 'test_*.py'
 python3 -m unittest discover -s skills/shared/scripts -p 'test_*.py'
 python3 skills/geo-gap-diagnosis/evals/e2e_gap_diagnosis.py
+python3 skills/geo-article-polish/evals/e2e_mechanical_check.py
 ```
 
 发布走 `shared/scripts/redact_publish_tree.py`：建发布树 → `apply` → `scan` 0 命中 → 树内测试全过 → 提交。`scan` 拦密钥、内部链接、本地路径；客户/竞品名可留（2026-11-18 起），客户品牌资料样例走 `shared/publish-templates/` 换模板。不随仓库分发按客户生成的 `brand_lexicon.*.json`、`build/`、运行报告；`category-taxonomy.json`、`domain-brand-sites.json`、`domain-categories.json` 随仓库发布。
