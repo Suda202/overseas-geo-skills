@@ -1,8 +1,8 @@
 {
   "name": "geo-presales-report-builder",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "owner": "海外 GEO 项目",
-  "updated_at": "2026-11-24",
+  "updated_at": "2026-12-02",
   "status": "active",
   "maturity_tier": "production",
   "lifecycle_stage": "production",

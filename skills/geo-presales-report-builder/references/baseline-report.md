@@ -52,11 +52,11 @@
 
 ## 平台自报参照（Suda 2026-11-04）
 
-品牌方给了 GSC Generative AI Performance（近 3 个月 Impressions、Pages、Countries、Dates）或 Bing AI Performance（Cited Pages、Citations）时，原样存进客户基线目录，作为优化前的平台自报参照。
+品牌方给了 GSC 生成式 AI 效果报告（近 3 个月 Impressions、Clicks、CTR、Pages、Countries、Dates；2026-12-01 起有点击和点击率）或 Bing AI Performance（Cited Pages、Citations）时，原样存进客户基线目录，作为优化前的平台自报参照。给了 Insights 报告生成式 AI 查询组截图的，一并存。
 
-- 前后对比：后续每期取同样长度的时段，只比官网自己的展示量、被引页面数和引用量的变化方向。
-- 交给内容：Bing Cited Pages 里已被 AI 引用的官网页面列给内容团队，优先在这些页上补事实。
-- 不混算：不并进提及率、引用份额、引用率；GSC 这份没有查询词，对不到某道提示词。
+- 前后对比：后续每期取同样长度的时段，只比官网自己的展示量、点击、点击率、被引页面数和引用量的变化方向。用比较模式分出持续获得展示和点击的页面与新闻、季节性的尖峰，尖峰不参与判方向。
+- 交给内容：Bing Cited Pages 里已被 AI 引用的官网页面列给内容团队，优先在这些页上补事实；Insights 的「趋势上升」查询组可作下一步写什么的线索。
+- 不混算：不并进提及率、引用份额、引用率；GSC 效果报告没有单条查询词，查询组只在 Insights、且只含官网已经出现的查询，对不到没出现的题。曝光份额（Impression share）按查询组算、五档区间，和我方官网引用份额不能互换。
 - 不进 HTML，写在基线交付说明里。
 
 ## 已知限制
