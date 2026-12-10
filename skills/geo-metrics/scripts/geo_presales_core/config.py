@@ -35,22 +35,20 @@ def _as_list(value) -> list:
         return value
     return [value]
 
+from .platforms import ALL_PLATFORM_DIRS as _REGISTRY_DIRS, LABEL_TO_DIR as _REGISTRY_LABEL_TO_DIR
+
 
 _MARKET_RE = re.compile(r"^[a-z]{2}(?:[-_][a-z0-9]{2,8})*$")
 _LANGUAGE_RE = re.compile(r"^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})*$")
+# 平台写法 → 采集目录名。海外平台从 platforms.py 登记表派生（目录名、展示名、别名都认），
+# AIO 统一归 overview（采集目录名），不再另叫 aio（2026-12-10）；国内平台不经 Scrapeless，单列。
 _PLATFORM_ALIASES = {
-    "chatgpt": "chatgpt",
-    "gemini": "gemini",
-    "aio": "aio",
-    "ai overview": "aio",
-    "google ai overview": "aio",
-    "google ai overviews": "aio",
+    **{name.casefold(): d for name, d in _REGISTRY_LABEL_TO_DIR.items()},
+    **{d: d for d in _REGISTRY_DIRS},
+    "aio": "overview",
+    "ai overviews": "overview",
     "aimode": "aimode",
     "ai mode": "aimode",
-    "google ai mode": "aimode",
-    "perplexity": "perplexity",
-    "copilot": "copilot",
-    "grok": "grok",
     "doubao": "doubao",
     "deepseek": "deepseek",
     "kimi": "kimi",

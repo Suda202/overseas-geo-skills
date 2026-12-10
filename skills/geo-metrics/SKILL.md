@@ -13,9 +13,9 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 |---|---|
 | 品牌识别：别名匹配、拉丁词边界、非拉丁文字跨品牌最长优先消解、区分大小写的写法 | `scripts/geo_presales_core/util.py` 的 `find_alias_spans`、`resolve_alias_spans`、`case_sensitive_for` |
 | 识别前的正文清洗：去引用标记、图片、链接网址、HTML，删 AI 反问用户的追问块，清空商品卡渠道列 | `scripts/de_cite_crawl.py` 的 `strip_citations`（传 `follow_up_form`）、`strip_follow_up_form`、`strip_choice_lists`、`blank_merchant_columns` |
-| 平台登记表：采集目录名、展示名（中英）、正文字段、引用字段，项目里唯一一份 | `scripts/geo_presales_core/platforms.py`；采集 `--platforms all`、报告展示名、翻译导出、复算、域名判读、词表挖掘、难度表都读它。新增平台只在这里加一行，再到 geo-monitoring 的 `references/platform-contract.json` 登记字段合同 |
+| 平台登记表：采集目录名、展示名（中英）、正文字段、引用字段，项目里唯一一份 | `scripts/geo_presales_core/platforms.py`；采集 `--platforms all`、报告展示名、翻译导出、复算、域名判读、词表挖掘、难度表都读它。商品卡字段（`product_field`）、引用折叠（`collapse_citation_urls`）、平台写法别名（config `_PLATFORM_ALIASES`）也从它派生。新增平台的完整清单见 geo-presales-report-builder SKILL「执行流程」下的表 |
 | 答案是否有效、商品卡抽取 | `scripts/geo_presales_core/crawler.py`、`shopping.py` |
-| 引用网址规范化：跟踪参数、平台站内域名、域名后缀表 | `util.py` 的 `normalize_url`、`strip_tracking_params`、`is_platform_internal`、`COMMON_MULTI_LABEL_SUFFIXES` |
+| 引用网址规范化：跟踪参数、域名后缀表（引用计数不排除平台域名，只要被引用就计数；2026-12-04 Suda） | `util.py` 的 `normalize_url`、`strip_tracking_params`、`COMMON_MULTI_LABEL_SUFFIXES` |
 | 词表自检：同一域名挂两个品牌、域名标签是别家品牌名、域名写法不规范、疑似同一品牌拆成两条 | `scripts/audit_lexicon_domains.py`；报告生成前对 Case 产出的词表跑一遍；拆分检查 `split_suspects` 也随 `mine_brand_lexicon.py --check` 跑 |
 | 引用来源分类与未判读门禁：自有 > 竞品 > 内置表与共享缓存 > 未判读；未判读引用超过 5% 停下补判 | `scripts/geo_presales_core/sources.py` 的 `classify_source`、`unjudged_coverage`、`enforce_judged`；规则见 [metric-scope-and-copy-contract.md](references/metric-scope-and-copy-contract.md)「引用来源分类」；政府/百科判断 `is_government`、`is_wiki`，注册域名 `util.registrable_domain`（含国家二级后缀与多租户平台），监测与诊断都调这几个，不另写。改动后跑 `tests/test_source_classification.py` |
 | 引用域名补判流程与数据：开放品牌官网推断、待判域名收集、补证据、判读自检、品牌站索引与品类归一 | `scripts/infer_brand_domains.py`、`collect_domain_candidates.py`、`enrich_domain_candidates.py`、`check_domain_judgments.py`、`build_brand_site_index.py`；数据在 `assets/`（`domain-categories.json` 共享缓存、`domain-categories-meta.json` 判读依据、`domain-brand-sites.json`、`category-taxonomy.json`）；流程见 [domain-judging-workflow.md](references/domain-judging-workflow.md)。2026-11-18 从 geo-presales-report-builder 迁来；旧路径软链 2026-11-27 已删 |
@@ -36,6 +36,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 结构 `{"brands": [{"name", "aliases", "type", "domains"}], "case_sensitive_aliases": [...]}`。
 
 - 品牌名本身自动算一条别名。
+- **`name` 用买家或行业常用的品牌名，有代表性且唯一，不带产品线、系列名**（Suda 2026-12-04）：写 `Braun`、`Philips`、`SmoothSkin`，不写 `Braun Silk·expert`、`Philips Water`；不是机械取最短，`HTC VIVE`、`BCD Travel` 这类官方复合名照用。别名先靠官网、品牌资料和搜索推理补齐常见写法（全称、缩写、旧名、本地语言名、容易被单独提起的系列如 ThinkPad），不必等漏识别再补；产品线、系列名要不要算作提及先不定，等这批采集结果出来看实际有没有单独提及、漏掉多少，再决定补不补，不预先穷举型号。报告和数据层所有展示位置直接读 `name`。名字写长了不能靠渲染层剥后缀补救（`--brand-suffixes` 只给存量数据兜底），要回词表和 Case 改名字。
 - 目标品牌的 `domains` 只用品牌方在提报表、品牌资料或 Case 里给的域名，不按页面标题、注册信息等线索自行扩充。答案里出现疑似品牌站（子域名、旧站、地区站、页面标题带品牌名的站）时，先列出来交品牌方确认，确认前按普通域名判类（2026-11-24 DataOceanAI：infinityai.ai 被误加进品牌官网，15 次引用被算成品牌官网引用）。
 - `same_category`（可选）：是否和本品卖同一类东西。目标品牌和配置竞品默认是；开放品牌没写时，**引用来源分类按同类算**（官网计入「竞品网站」，2026-11-27 起），别的品类厂商写 `false`（车载屏客户的便携导航仪品牌）。**每个开放品牌都要判，不能只判有引用链接的**：这个标记决定官网算不算「竞品网站」，也决定优化难度、障碍读数、缺口诊断里谁算同类竞品；诊断这几个消费者按显式标注取同类（没写按非同类，保守处理）。判法是看买家能不能在这家买到本品类的东西，卖工具或平台的、卖下游产品的、招聘兼职站都判 `false`（2026-11-24 DataOceanAI：CVAT、Databricks、Mobileye、AITraining.jobs）。`geo-monitoring` 的可改变性用它判品类错位、认竞品官网。
 - `case_sensitive_aliases`：品牌名或别名本身是普通词或缩写时（ERA / era、AVG / avg），把要认的大小写写法逐个列出；原文写法与名单里某个写法逐字相同才算提及。名单对词表内外所有品牌生效（目标品牌、配置竞品、开放品牌），售前报告、监测基线、试跑计数、情感抽取读的是同一份。

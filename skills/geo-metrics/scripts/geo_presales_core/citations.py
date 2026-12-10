@@ -7,11 +7,11 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 
-from .util import is_platform_internal, normalize_host, normalize_url
+from .util import normalize_host, normalize_url
 from .util import strip_tracking_params as clean_url
 
 # 引用字段：逐平台不同。Grok 的 footnotes 是以 card id 为键的对象，不是数组
-from .platforms import CITATION_FIELDS
+from .platforms import CITATION_COLLAPSE_DIRS, CITATION_FIELDS
 
 CITATION_FIELD = dict(CITATION_FIELDS)  # 平台登记表 platforms.py 是唯一来源
 
@@ -25,7 +25,7 @@ ALEXA_REF_MARKER = re.compile(r"\{ref\s+((?:cite_)+)([A-Za-z0-9_-]+)\}")
 # 按「空壳条目(title/snippet 空) + 填充条目」或同页多摘要拆。按 canonical 折叠成一条
 # （「同一 url 视为同一引用」）。ChatGPT / Perplexity 不在此列：它们的重复是正文里对同一
 # 来源的多次真实引用，按实际次数计，不折叠。
-CITATION_URL_COLLAPSE_PLATFORMS = {"gemini", "overview"}
+CITATION_URL_COLLAPSE_PLATFORMS = set(CITATION_COLLAPSE_DIRS)  # 登记在 platforms.py 的 collapse_citation_urls
 
 # 正文引用标记。四平台格式一致：定义行 `[3]: https://… "标题"`，行内标记 `([来源名][3])`。
 _BODY_REF_DEF = re.compile(r"^\s*\[(\d+)\]:\s*(\S+?)(?:\s+\"([^\"]*)\")?\s*$", re.M)
@@ -47,7 +47,7 @@ def _platform_citation_entries(task_result: dict, field: str) -> list[dict]:
             continue
         url = clean_url(url)
         host = normalize_host(url)
-        if not host or is_platform_internal(host):
+        if not host:
             continue
         title = (raw.get("title") or raw.get("name") or raw.get("attribution")
                  or raw.get("website_name") or "")
@@ -159,8 +159,6 @@ def _cited_count_entries(platform: str, task_result: dict):
         raw_url = str(raw.get("url") or raw.get("link") or raw.get("href") or "").strip()
         url = clean_url(raw_url) if raw_url else ""
         host = normalize_host(url) if url else None
-        if host and is_platform_internal(host):
-            continue
         title = (raw.get("title") or raw.get("name") or raw.get("attribution")
                  or raw.get("website_name") or "")
         for _ in range(count):
@@ -202,8 +200,6 @@ def _alexa_citation_entries(task_result: dict) -> list[dict]:
         raw_url = str(item.get("url") or "").strip()
         url = clean_url(raw_url) if raw_url else ""
         host = normalize_host(url) if url else None
-        if host and is_platform_internal(host):
-            continue
         line_start = raw_text.rfind("\n", 0, match.start()) + 1
         out.append({
             "raw_citation_id": None,
@@ -274,8 +270,6 @@ def _citation_entries(platform: str, task_result: dict, answer_text: str = "") -
             mapping = "unresolved"
         url = clean_url(raw_url) if raw_url else ""
         host = normalize_host(url) if url else None
-        if host and is_platform_internal(host):
-            continue
         canonical = None
         if url:
             normalized = normalize_url(url)

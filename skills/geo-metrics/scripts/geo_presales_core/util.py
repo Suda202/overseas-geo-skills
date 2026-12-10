@@ -335,6 +335,16 @@ GENERIC_SLD = {"co", "com", "net", "org", "gov", "go", "ac", "edu", "or", "ne", 
                "govt", "gv", "mil", "nic", "ltd", "plc", "sch", "in", "nom", "info", "biz"}
 
 
+def display_domain(host: str, registrable: str | None = None) -> str | None:
+    """域名榜的聚合键：一律按可注册域名，子域在报告里展开查看。
+
+    应用商店页（play.google.com、apps.apple.com）不再单列成域名，作为 google.com、
+    apple.com 的子域出现在子域层（2026-12-10 Suda：不单独拉出 host，domain 展开子域）。
+    """
+    host = normalize_host(host or "")
+    return registrable or registrable_domain(host) or None
+
+
 def registrable_domain(host: str) -> str:
     host = normalize_host(host)
     parts = host.split(".")

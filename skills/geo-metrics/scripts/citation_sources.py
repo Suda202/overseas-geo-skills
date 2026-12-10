@@ -46,7 +46,7 @@ from geo_presales_core.sources import (  # noqa: E402
     load_cache,
     unjudged_coverage,
 )
-from geo_presales_core.util import domain_matches, normalize_host, registrable_domain  # noqa: E402
+from geo_presales_core.util import display_domain, domain_matches, normalize_host, registrable_domain  # noqa: E402
 
 from geo_presales_core.platforms import ALL_PLATFORM_DIRS  # noqa: E402
 
@@ -155,7 +155,7 @@ def main(argv=None) -> int:
     # 域名维度按可注册域名聚合（www./blog./m. 归到同一个站），来源类型按 hostname 判。
     # 同一根域名下出现多种类型时取引用次数最多的一类，类别只保留固定 7 类（Suda 2026-12-02 撤「混合」）。
     def rdom(c):
-        return c.get("registrable_domain") or registrable_domain(c["host"])
+        return display_domain(c["host"], c.get("registrable_domain"))
 
     dom = Counter(rdom(c) for c in all_c)
     dom_ans = Counter(d for _, _, cs in answers for d in {rdom(c) for c in cs})

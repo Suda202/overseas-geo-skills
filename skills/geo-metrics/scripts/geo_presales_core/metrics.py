@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from .config import all_objects
 from .deterministic import SOURCE_TYPES
 from .shopping import compute_shopping_metrics
-from .util import sha256_obj
+from .util import display_domain, sha256_obj
 
 
 INTENT_PRIORITY = {"decision": 0, "comparison": 1, "recommendation": 2}
@@ -310,7 +310,7 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
     page_answers: dict[str, set[str]] = defaultdict(set)
     official_pages: dict[str, set[str]] = defaultdict(set)
     for (answer_id, canonical_url), citation in deduped.items():
-        domain = citation.get("registrable_domain") or citation.get("host")
+        domain = display_domain(citation.get("host") or "", citation.get("registrable_domain"))
         if domain:
             domain_answers[domain].add(answer_id)
         page_answers[canonical_url].add(answer_id)
