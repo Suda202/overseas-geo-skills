@@ -2,7 +2,7 @@
 """采集读数 → 诊断素材包（materials.json / materials.md）。
 
 给分析师写报告的「诊断」与「行动」模块用：按主题汇总读数、竞品与第三方被引页面、页面缺口页、只改官网的障碍，
-抓出回答正文里提到目标品牌的原句、检索词（fan-out）的年份 / 新增限定词 / 推荐类里的品牌 / 旧名命中。
+抓出回答正文里提到目标品牌的原句、检索词（fan-out）的年份 / 新增限定词 / 发现、替代题里的品牌 / 旧名命中。
 
 只整理已有读数，不重新判品牌、不算指标口径（那是 geo-metrics / layer_readings 的事），也不下结论。
 
@@ -12,6 +12,9 @@
     --old-names        可选，品牌旧名，逗号分隔
     --pagegap          可选，page_gap.py 的输出目录（page_gap.csv）
     --changeability    可选，changeability_domains.py 的 changeability.csv
+    --difficulty       可选，difficulty.py 的输出目录或 difficulty.json：主题的优化难度、竞争难度，以及逐题原因
+                       拆成「障碍」和「品牌认知基础」两类。诊断的「只改官网的效果」看障碍那一类，认知基础归
+                       「AI 认知差距」那一行，两边不重复计（diagnosis-writing.md，2026-12-10）
     --out              输出目录
 
 输出：materials.json（机读）、materials.md（中文人读版，供写诊断用）。
@@ -19,7 +22,10 @@
 用法：
     python3 scripts/diagnosis_materials.py --readings <readings目录> \\
         --target-pattern 'data\\s?ocean|speechocean' --old-names SpeechOcean \\
-        --pagegap <pagegap目录> --changeability <changeability.csv> --out <输出目录>
+        --pagegap <pagegap目录> --changeability <changeability.csv> --difficulty <difficulty目录> --out <输出目录>
+
+品牌被提及数按题型分两类给：发现、替代题（题面没点本品，判可见度看这一类）和点名题（题面点了本品，提及率天然接近 100%）。
+「被提及」只看回答正文里有没有出现品牌名（品牌识别归 geo-metrics），不判 AI 是不是在推荐它。
 """
 from __future__ import annotations
 
@@ -149,6 +155,29 @@ def load_changeability(path: Path) -> dict[str, dict]:
     return out
 
 
+def load_difficulty_topics(path: Path) -> dict[str, dict]:
+    """difficulty.py 的主题档位，外加逐题优化依据按原因归类（主题名对得上 readings 的 topic）。"""
+    file = path / "difficulty.json" if path.is_dir() else path
+    data = json.loads(file.read_text(encoding="utf-8"))
+    reasons: dict[str, Counter] = defaultdict(Counter)
+    for row in data.get("prompts") or []:
+        basis = str(row.get("优化依据") or "")
+        if not basis or row.get("优化难度") in ("", "不适用", None):
+            continue
+        head = re.split(r"[：:；;（(]", basis, maxsplit=1)[0].strip()
+        level = row.get("优化难度") or ""
+        if head.startswith("没有挡路的障碍"):
+            cog = re.search(r"品牌认知基础(有|弱|无)", basis)
+            head = f"没有障碍，品牌认知基础{cog.group(1)}" if cog else "没有障碍"
+        reasons[str(row.get("topic") or "")][f"{level}：{head}"] += 1
+    out = {}
+    for row in data.get("topics") or []:
+        topic = str(row.get("topic") or "")
+        out[topic] = {k: row.get(k, "") for k in ("优化难度", "优化难度分布", "竞争难度", "竞争格局", "可先做的题")}
+        out[topic]["原因"] = reasons.get(topic, Counter()).most_common()
+    return out
+
+
 def to_int(value) -> int:
     try:
         return int(str(value).strip())
@@ -163,6 +192,7 @@ def main(argv=None) -> int:
     ap.add_argument("--old-names", default="", help="品牌旧名，逗号分隔")
     ap.add_argument("--pagegap", help="page_gap.py 的输出目录")
     ap.add_argument("--changeability", help="changeability.csv 路径")
+    ap.add_argument("--difficulty", help="difficulty.py 的输出目录或 difficulty.json")
     ap.add_argument("--out", required=True, help="输出目录")
     args = ap.parse_args(argv)
 
@@ -209,6 +239,8 @@ def main(argv=None) -> int:
             "prompt_type": prompt_type,
             "answers": 0,
             "target_mentioned": 0,
+            "recommend_answers": 0,
+            "recommend_mentioned": 0,
             "official_retrieved": 0,
             "official_cited": 0,
             "competitor_pages": Counter(),
@@ -242,13 +274,19 @@ def main(argv=None) -> int:
         topic = topic_for(qid)
         bucket = stats[topic]
         bucket["answers"] += 1
+        is_recommend = ((q_by_id.get(qid) or {}).get("prompt_type") or "").strip().lower() in RECOMMEND_TYPES
+        if is_recommend:
+            bucket["recommend_answers"] += 1
         if row.get("target_mentioned"):
             bucket["target_mentioned"] += 1
+            if is_recommend:
+                bucket["recommend_mentioned"] += 1
             # 逐条列出本品在这个主题被提到的题、平台、位置和被引的官网页，
             # 写「品牌在这个主题没出现 / 不在名单」之前先看这一栏
             bucket["target_hits"].append({
                 "question_id": qid,
                 "platform": row.get("platform") or "",
+                "recommend": is_recommend,
                 "position": row.get("target_position"),
                 "official_cited_urls": row.get("official_cited_urls") or [],
             })
@@ -311,6 +349,7 @@ def main(argv=None) -> int:
 
     page_rows = load_page_gaps(Path(args.pagegap)) if args.pagegap else None
     change_rows = load_changeability(Path(args.changeability)) if args.changeability else None
+    diff_topics = load_difficulty_topics(Path(args.difficulty)) if args.difficulty else None
 
     page_gaps_by_topic = defaultdict(Counter)
     gap_pages_by_topic = defaultdict(dict)
@@ -350,6 +389,8 @@ def main(argv=None) -> int:
             "prompt_type": bucket["prompt_type"],
             "answers": bucket["answers"],
             "target_mentioned": bucket["target_mentioned"],
+            "recommend_answers": bucket["recommend_answers"],
+            "recommend_mentioned": bucket["recommend_mentioned"],
             "official_retrieved": bucket["official_retrieved"],
             "official_cited": bucket["official_cited"],
             "top_competitor_pages": [[u, n] for u, n in bucket["competitor_pages"].most_common(8)],
@@ -366,6 +407,8 @@ def main(argv=None) -> int:
             changes = change_by_topic.get(topic) or Counter()
             item["changeability"] = {k: changes.get(k, 0) for k in ("障碍", "无障碍", "未判", "不适用")}
             item["changeability_reasons"] = [[r, n] for r, n in reasons_by_topic.get(topic, Counter()).most_common(5)]
+        if diff_topics is not None:
+            item["difficulty"] = diff_topics.get(topic) or {"优化难度": "", "说明": "difficulty.json 里没有这个主题"}
         by_topic[topic] = item
 
     all_added = added_recommend + added_other
@@ -403,14 +446,20 @@ def render_md(materials: dict) -> str:
         lines.append(f"## 主题：{topic}")
         lines.append("")
         lines.append(
-            f"- 读数：回答 {item['answers']} 条，品牌被提及 {item['target_mentioned']} 条，"
+            f"- 读数：回答 {item['answers']} 条，品牌被提及 {item['target_mentioned']} 条"
+            f"（发现、替代题 {item.get('recommend_mentioned', 0)}/{item.get('recommend_answers', 0)} 条"
+            + (f"，点名题 {item['target_mentioned'] - item.get('recommend_mentioned', 0)}/"
+               f"{item['answers'] - item.get('recommend_answers', 0)} 条"
+               if item['answers'] > item.get('recommend_answers', 0) else "")
+            + "），"
             f"官网进检索 {item['official_retrieved']} 条，官网被引 {item['official_cited']} 条；"
             f"主要提示词类型 {item['prompt_type'] or '未标'}")
         hits = item.get("target_hits") or []
         lines.append("- 本品被提及的回答：" + ("无" if not hits else ""))
         for hit in hits:
             cited = "、".join(hit["official_cited_urls"]) if hit["official_cited_urls"] else "未引官网"
-            lines.append(f"  - [{hit['question_id']}] {hit['platform']}，正文第 {hit['position'] or '?'} 位；{cited}")
+            kind = "发现、替代题" if hit.get("recommend") else "点名题"
+            lines.append(f"  - [{hit['question_id']}] {hit['platform']}（{kind}），正文第 {hit['position'] or '?'} 位；{cited}")
         lines.append("- 竞品被引页面：")
         lines.extend("  " + line for line in fmt_pages(item["top_competitor_pages"]))
         lines.append("- 第三方被引页面：")
@@ -422,6 +471,19 @@ def render_md(materials: dict) -> str:
                 f"无 {gaps['无']} 页，未知 {gaps['未知']} 页")
             lines.append("- 页面缺口页：")
             lines.extend("  " + line for line in fmt_pages(item["gap_pages"], with_competitors=True))
+        if "difficulty" in item:
+            diff = item["difficulty"]
+            lines.append(f"- 优化难度（difficulty.py；报告出难度模块时页面上显示这个档）：{diff.get('优化难度') or '未判'}"
+                         f"（{diff.get('优化难度分布') or '—'}）；竞争难度 {diff.get('竞争难度') or '—'}；"
+                         f"竞争格局 {diff.get('竞争格局') or '—'}")
+            barrier = [(r, n) for r, n in diff.get("原因") or [] if "品牌认知基础" not in r]
+            cognition = [(r, n) for r, n in diff.get("原因") or [] if "品牌认知基础" in r]
+            if barrier:
+                lines.append("- 障碍（写「只改官网的效果」看这里）：")
+                lines.extend(f"  - {reason}（{n} 道）" for reason, n in barrier)
+            if cognition:
+                lines.append("- 没有障碍、按品牌认知基础定档的题（归「AI 认知差距」，不算进只改官网的效果）：")
+                lines.extend(f"  - {reason}（{n} 道）" for reason, n in cognition)
         if "changeability" in item:
             changes = item["changeability"]
             lines.append(
@@ -454,7 +516,7 @@ def render_md(materials: dict) -> str:
     added = "、".join(f"{w}（{n}）" for w, n in fan["added_terms"][:30]) or "无"
     lines.append(f"- 新增限定词（前 30）：{added}")
     brands = "、".join(f"{b}（{n}）" for b, n in fan["brands_in_recommend_fanouts"]) or "无"
-    lines.append(f"- 推荐类检索词里的品牌：{brands}")
+    lines.append(f"- 发现、替代题检索词里的品牌：{brands}")
     lines.append("- 旧名命中：")
     for hit in fan["old_name_hits"]:
         flag = "回答提到品牌" if hit["target_in_answer"] else "回答未提品牌"

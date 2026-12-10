@@ -16,3 +16,13 @@
 ## 2026-09-16 口径静默漂移事故(变更纪律出处)
 
 见归档的 `90-历史归档/旧版与过程稿/退役skill/geo-presales-report-editor/SKILL.md`「底层的归属与变更纪律」一节;该事故同时推动了 prompt-builder v4.8.0 对 CSV `question_types` 契约的修正(Verification / Accuracy / Category Awareness 不再带 `sentiment`)。
+
+## 从 SKILL.md 正文移入的案例(2026-12-10)
+
+- **Bewinch 翻译截断**:8 条 5-7.5K 字符的回答被翻译代理截到约六成,键齐全,静默入库。由此在 `attach_translations.py` 回填时加了截断门禁(`meta.translation_length_suspects`,`--strict-length` 可阻断)。
+- **Bewinch 浏览器遍历**:两轮「45 切片全通过」实际只反复测了一个切片,原因是脚本开头缓存的 tab 按钮引用在第一次点击后即失效(`buildTabs()` 用 innerHTML 重建)。
+- **Bewinch 缺 `meta.questions[].intent`**:明细表正向情感占比列整列显示「—」。
+- **Botslab/Bewinch 体积**:有 `facts` 时 HTML 不嵌预算切片,Botslab 报告从 12.9MB 降到 3.9MB。
+- **Oraimo(2026-11-11)**:`verify_report_data.py` 失败时只看了 `| tail -1`,最后一行是切片统计而非失败原因,漏看了 14 项问题明细条数不一致。
+- **采集文件名(2026-11-11 实测)**:用原始批次名 `KECHG005_1.json` 时,抽屉显示「没有这道题的原始回答」,因为 `details` 的键由文件名决定。
+- **2026-09-16 口径静默漂移**:生产侧口径被静默改动,复算侧没跟;`verify_report_data.py` 报出的差异最终证明是生产侧的问题。同一事故的完整记录见上一节。

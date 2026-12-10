@@ -160,9 +160,9 @@
       var open = rows.filter(function (r) { return r.role === "open"; }).sort(function (a, b) {
         return ((b.mention_rate || 0) - (a.mention_rate || 0)) || cmp(a.name, b.name);
       });
-      // 展示品牌：本品与配置竞品必留，剩余名额按提及率补开放品牌，总数不超过 5
-      //（表单限 3 个竞品，所以正常是本品 + 3 竞品 + 1 个开放品牌；Suda 2026-11-27）。
-      var display = configured.concat(open).slice(0, 5);
+      // 展示品牌：本品与配置竞品必留，另按提及率取前 4 个开放品牌
+      //（Suda 2026-12-04，推翻 2026-11-27 的「合计不超过 5 个」）。
+      var display = configured.concat(open.slice(0, 4));
       var byMention = display.slice().sort(function (a, b) {
         return ((b.mention_rate || 0) - (a.mention_rate || 0)) || ((a.role !== "target") - (b.role !== "target"));
       });
@@ -231,9 +231,11 @@
     function sources(answers) {
       var limit = F.source_limit || 0;
       function top(list) { return limit > 0 ? list.slice(0, limit) : list; }
-      var domainTypes = new Map(), pageMeta = {}, pageAnswers = {}, pageCounts = {}, officialCounts = {};
+      var HOST_ROWS_PER_DOMAIN = 5;
+      var domainTypes = new Map(), hostTypes = new Map(), hostDomain = {};
+      var pageMeta = {}, pageAnswers = {}, pageCounts = {}, officialCounts = {};
       var rawTotal = 0, officialRaw = 0, officialCited = 0, bucketCounts = {}, tableRows = 0, unique = {};
-      var domainAnswers = {}, typeAnswers = {};
+      var domainAnswers = {}, hostAnswers = {}, typeAnswers = {};
       answers.forEach(function (a, ai) {
         var hit = false;
         a.c.forEach(function (c) {
@@ -244,6 +246,14 @@
           if (c[0] === TARGET) { officialRaw += 1; hit = true; }
           if (c[4]) tableRows += 1;
           if (domain) (domainAnswers[domain] = domainAnswers[domain] || {})[ai] = 1;
+          var host = (c[5] !== undefined && c[5] >= 0) ? ((F.hosts || [])[c[5]] || "") : "";
+          if (host) {
+            hostDomain[host] = domain || "";
+            (hostAnswers[host] = hostAnswers[host] || {})[ai] = 1;
+            if (!hostTypes.has(host)) hostTypes.set(host, new Map());
+            var hmap = hostTypes.get(host);
+            hmap.set(c[2], (hmap.get(c[2]) || 0) + 1);
+          }
           (typeAnswers[bucket] = typeAnswers[bucket] || {})[ai] = 1;
           if (c[3] < 0) return;
           var url = F.urls[c[3]];
@@ -299,6 +309,33 @@
         thirdParty.push([x[0], share(x[1]), domainBucket(x[0])]);
       });
       var mentionedAt = answers.map(function (a) { return a.m.some(function (x) { return x[0] === TARGET; }); });
+      // 子域层（2026-12-10）：域名榜按可注册域名，子域挂在所属域名下展开；每个域名最多 5 个。
+      var hostRows = [];
+      (function () {
+        var hostCounts = [];
+        hostTypes.forEach(function (m, h) { var n = 0; m.forEach(function (v) { n += v; }); hostCounts.push([h, n]); });
+        var byDomain = {};
+        hostCounts.forEach(function (x) {
+          var d = hostDomain[x[0]] || "";
+          if (!d || x[0] === d) return;  // 根域本身不用再列一行
+          (byDomain[d] = byDomain[d] || []).push(x);
+        });
+        Object.keys(byDomain).sort(cmp).forEach(function (d) {
+          byDomain[d].sort(function (a, b) { return (b[1] - a[1]) || cmp(a[0], b[0]); })
+            .slice(0, HOST_ROWS_PER_DOMAIN)
+            .forEach(function (x) { hostRows.push([x[0], d, share(x[1]), hostBucketOf(x[0])]); });
+        });
+        function hostBucketOf(host) {
+          var m = hostTypes.get(host), best = "其他", bestN = -1;
+          if (!m) return best;
+          m.forEach(function (n, t) {
+            var label = BUCKET[t] || "其他";
+            var rank = order.indexOf((BUCKET[t] || "其他"));
+            if (n > bestN || (n === bestN && rank < order.indexOf(best))) { best = label; bestN = n; }
+          });
+          return best;
+        }
+      })();
       function sortedCounts(map) {
         return Object.keys(map).map(function (u) { return [u, map[u]]; })
           .sort(function (a, b) { return (b[1] - a[1]) || cmp(a[0], b[0]); });
@@ -309,15 +346,16 @@
       });
       var officialRows = top(sortedCounts(officialCounts)).map(function (x) { return [x[0], share(x[1])]; });
       function rate(set) { return answers.length ? fmtPct(Object.keys(set || {}).length / answers.length) : "—"; }
-      var rates = { types: {}, domains: {}, pages: {} };
+      var rates = { types: {}, domains: {}, subdomains: {}, pages: {} };
       types.forEach(function (r) { rates.types[r[0]] = rate(typeAnswers[r[0]]); });
       domainRows.forEach(function (r) { rates.domains[r[0]] = rate(domainAnswers[r[0]]); });
+      hostRows.forEach(function (r) { rates.subdomains[r[0]] = rate(hostAnswers[r[0]]); });
       pageRows.concat(officialRows).forEach(function (r) { rates.pages[r[0]] = rate(pageAnswers[r[0]]); });
       return {
         total_citations: rawTotal,
         official_share: rawTotal ? fmtPct(officialRaw / rawTotal) : "—",
         official_citation_rate: answers.length ? fmtPct(officialCited / answers.length) : "—",
-        rates: rates, types: types, domains: domainRows, third_party_domains: thirdParty,
+        rates: rates, types: types, domains: domainRows, subdomains: hostRows, third_party_domains: thirdParty,
         pages: pageRows, official_pages: officialRows,
         citation_units: { occurrences: rawTotal, unique_sources: Object.keys(unique).length, occurrences_in_table_rows: tableRows }
       };

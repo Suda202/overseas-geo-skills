@@ -257,8 +257,6 @@ class Recomputer:
                     for match in ALEXA_REF.finditer(raw_text):
                         url = _clean_url(str((refs.get(match.group(1)) or {}).get("url") or "").strip())
                         host = normalize_host(url) if url else ""
-                        if host and _is_platform_internal(host):
-                            continue
                         normalized = core_normalize_url(url) if url else None
                         line_start = raw_text.rfind("\n", 0, match.start()) + 1
                         rows.append({"url": url or None, "host": host or None,
@@ -282,8 +280,6 @@ class Recomputer:
                         url = _clean_url(str(item.get("url") or item.get("link")
                                              or item.get("href") or "").strip())
                         host = normalize_host(url) if url else ""
-                        if host and _is_platform_internal(host):
-                            continue
                         normalized = core_normalize_url(url) if url else None
                         canonical = (normalized or {}).get("canonical_url") or (url or None)
                         for _ in range(count):
@@ -317,8 +313,6 @@ class Recomputer:
                                           or item.get("href") or "").strip()
                     url = _clean_url(raw_url) if raw_url else ""
                     host = normalize_host(url) if url else ""
-                    if host and _is_platform_internal(host):
-                        continue
                     # 去重键必须与数据层一致：core 的 canonical_url 会去掉 www. 与尾斜杠。
                     normalized = core_normalize_url(url) if url else None
                     canonical = (normalized or {}).get("canonical_url") or (url or None)
@@ -637,7 +631,6 @@ class Recomputer:
 
 
 _clean_url = core_util.strip_tracking_params
-_is_platform_internal = core_util.is_platform_internal
 
 
 def _pct(frac) -> str:

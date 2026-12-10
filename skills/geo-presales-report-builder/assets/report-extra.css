@@ -604,7 +604,11 @@ hr.answer-rule {
 .hb-src-head span:not(:first-child){text-align:right}
 .hb-src-type{grid-template-columns:96px minmax(0,1fr) 54px 54px}
 .hb-src-type .track{height:8px}
-.hb-src-domain{grid-template-columns:minmax(0,1fr) 72px 56px 56px}
+.hb-src-domain{grid-template-columns:18px minmax(0,1fr) 72px 56px 56px}
+.host-toggle{width:18px;height:18px;padding:0;border:0;background:none;color:var(--muted,#8a8f98);font-size:10px;line-height:18px;text-align:left;cursor:pointer}
+.host-toggle:hover{color:var(--fg,#1f2329)}
+.host-toggle-spacer{display:inline-block;width:18px}
+.hb-src-host .host-name{color:var(--muted,#8a8f98);font-size:12px;padding-left:4px}
 .hb-src-page{grid-template-columns:minmax(0,1fr) 78px 64px 56px 56px}
 .hb-src-official{grid-template-columns:minmax(0,1fr) 56px 56px}
 .hb-src .hb-num{text-align:right;font:12px/1.4 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);font-weight:400}
@@ -612,7 +616,10 @@ hr.answer-rule {
 .hb-src .cat-tag{justify-self:end}
 .hb-src .page-mention{text-align:right}
 .hb-src .page-title-with-logo{min-width:0}
-.hb-src small.page-url{display:block;min-width:0;font:12px/1.45 var(--mono);color:var(--blue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}
+.hb-src small.page-url{display:block;min-width:0;font:12px/1.45 var(--mono);color:var(--blue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb-src a.domain-link,.hb-src a.page-url-link{color:inherit;text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hb-src a.page-url-link{display:block;white-space:nowrap}
+.hb-src a.domain-link:hover,.hb-src a.page-url-link:hover{text-decoration:underline}
 #sources .source-head.with-cat{display:none}
 .hb-scope{display:block;margin-top:4px;font-size:12px;font-weight:400;color:var(--quiet)}
 

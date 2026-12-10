@@ -65,6 +65,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function bold(text) {
+    return esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  }
+  function outbound(value, text, cls) {
+    var raw = String(value || "");
+    var href = /^https?:\/\//i.test(raw) ? raw : "https://" + raw;
+    return '<a class="' + (cls || "") + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + esc(text || raw) + "</a>";
+  }
   function favicon(domainOrUrl) {
     var d = String(domainOrUrl || "").replace(/^https?:\/\//, "").split("/")[0];
     return "https://favicone.com/" + encodeURIComponent(d) + "?s=64";
@@ -592,10 +600,28 @@
     var domainsEl = document.getElementById("sourceDomains");
     if (domainsEl) {
       var domains = pageSourceRows("domains", sources.domains || []);
-      domainsEl.innerHTML = '<div class="hb-src hb-src-domain hb-src-head"><span>域名</span><span>类别</span><span>引用份额</span><span>引用率</span></div>' +
+      // 子域层（2026-12-10）：域名行可展开，列出该域名下引用最多的子域（非根域 host）；
+      // 应用商店页（play.google.com、apps.apple.com）在这里出现，不再单列成域名。
+      var hostsByDomain = {};
+      (sources.subdomains || []).forEach(function (h) {
+        (hostsByDomain[h[1]] = hostsByDomain[h[1]] || []).push(h);
+      });
+      domainsEl.innerHTML = '<div class="hb-src hb-src-domain hb-src-head"><span></span><span>域名</span><span>类别</span><span>引用份额</span><span>引用率</span></div>' +
         (domains.map(function (row) {
-          return '<div class="hb-src hb-src-domain"><span class="domain-name">' + logo(row[0]) + esc(row[0]) + "</span>" +
+          var kids = hostsByDomain[row[0]] || [];
+          var toggle = kids.length
+            ? '<button class="host-toggle" type="button" data-host-toggle="' + esc(row[0]) + '" aria-expanded="false" aria-label="展开子域">▸</button>'
+            : '<span class="host-toggle-spacer"></span>';
+          var main = '<div class="hb-src hb-src-domain">' + toggle +
+            '<span class="domain-name">' + logo(row[0]) + outbound(row[0], row[0], "domain-link") + "</span>" +
             catTag(row[2]) + '<span class="hb-num">' + esc(row[1]) + '</span><span class="hb-num">' + r("domains", row[0]) + "</span></div>";
+          var subs = kids.map(function (kid) {
+            return '<div class="hb-src hb-src-domain hb-src-host" data-host-parent="' + esc(row[0]) + '" hidden>' +
+              '<span class="host-toggle-spacer"></span>' +
+              '<span class="domain-name host-name">' + esc(kid[0]) + "</span>" +
+              catTag(kid[3]) + '<span class="hb-num">' + esc(kid[2]) + '</span><span class="hb-num">' + r("subdomains", kid[0]) + "</span></div>";
+          }).join("");
+          return main + subs;
         }).join("") || emptyRow("暂无数据"));
     }
 
@@ -606,7 +632,7 @@
         (pages.map(function (row) {
           var miss = row[2] === "未提及";
           return '<div class="hb-src hb-src-page" data-tip="' + esc(row[0]) + '">' +
-            '<div class="page-title-with-logo">' + logo(row[0], 18) + '<small class="page-url" title="' + esc(row[0]) + '">' + esc(row[0]) + "</small></div>" +
+            '<div class="page-title-with-logo">' + logo(row[0], 18) + '<small class="page-url" title="' + esc(row[0]) + '">' + outbound(row[0], row[0], "page-url-link") + "</small></div>" +
             catTag(row[1]) +
             '<span class="page-mention' + (miss ? " miss" : "") + '">' + esc(row[2]) + "</span>" +
             '<span class="hb-num">' + esc(row[3]) + '</span><span class="hb-num">' + r("pages", row[0]) + "</span></div>";
@@ -619,7 +645,7 @@
       officialEl.innerHTML = '<div class="hb-src hb-src-official hb-src-head"><span>页面</span><span>引用份额</span><span>引用率</span></div>' +
         (official.map(function (row) {
           return '<div class="hb-src hb-src-official" data-tip="' + esc(row[0]) + '"><div class="page-title-with-logo">' +
-            logo(META.official_domain, 18) + '<small class="page-url" title="' + esc(row[0]) + '">' + esc(row[0]) + "</small></div>" +
+            logo(META.official_domain, 18) + '<small class="page-url" title="' + esc(row[0]) + '">' + outbound(row[0], row[0], "page-url-link") + "</small></div>" +
             '<span class="hb-num">' + esc(row[1]) + '</span><span class="hb-num">' + r("pages", row[0]) + "</span></div>";
         }).join("") || emptyRow("官网尚未被引用"));
     }
@@ -1085,7 +1111,7 @@
       el.innerHTML = head + "<tbody>" + rows.join("") + "</tbody>";
     }
     // 主题诊断只显示一个「优化优先级」：分析师综合需求、AI 认知差距、可改变性判（Suda 2026-11-24）；
-    // 三项依据留在 diagnosis.json（opt_priority_basis、awareness_gap、changeability）供内部查，不进页面
+    // 三项依据留在 diagnosis.json（opt_priority_basis、awareness_gap）供内部查，不进页面
     table("diagTopics",
       '<thead><tr><th>主题</th><th class="center">优化优先级</th><th>差在哪</th><th>做什么</th></tr></thead>',
       (DIAG.topics || []).map(function (t) {
@@ -1346,7 +1372,7 @@
     if (!el) return;
     el.innerHTML = "<h4>" + esc(headline) + "</h4>" + (points.length
       ? "<ul>" + points.map(function (p) {
-          return '<li><span class="point-copy">' + p + "</span></li>";
+          return '<li><span class="point-copy">' + bold(p) + "</span></li>";
         }).join("") + "</ul>"
       : "");
   }
@@ -1567,6 +1593,18 @@
           btn.classList.toggle("active", btn === shopBtn);
         });
         renderShopping();
+        return;
+      }
+      // 域名行展开/收起子域（2026-12-10）
+      var hostToggle = event.target.closest("[data-host-toggle]");
+      if (hostToggle) {
+        var hostDomain = hostToggle.getAttribute("data-host-toggle");
+        var willOpen = hostToggle.getAttribute("aria-expanded") !== "true";
+        hostToggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        hostToggle.textContent = willOpen ? "▾" : "▸";
+        Array.prototype.forEach.call(document.querySelectorAll('[data-host-parent="' + hostDomain + '"]'), function (el) {
+          el.hidden = !willOpen;
+        });
         return;
       }
     });

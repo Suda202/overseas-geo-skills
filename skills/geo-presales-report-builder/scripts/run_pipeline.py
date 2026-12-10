@@ -54,12 +54,45 @@ def run(cmd: list, dry: bool, label: str) -> None:
         raise SystemExit(f"[{label}] 失败(退出码 {result.returncode}),流水线停止:{printable}")
 
 
+def missing_cells_without_manifest(collect: Path, questions: Path) -> list[str]:
+    """没有 collect-manifest.json 的采集目录：按题库逐格清点（2026-12-10）。
+
+    只看采集目录里实际存在的「平台 × 地区」目录（香港 ChatGPT 这类本来就不采的组合不算缺）；
+    题库有 region 列时只核对属于该地区的题，空 region 表示所有地区都要有。
+    题号取 id 列，空时按行序（与 build_report_data 一致）；一道题只要有 NNNN.json 或 NNNN-rK.json 任一文件就算采到；文件是否有效归阶段 0 查。"""
+    import csv
+    with questions.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    missing: list[str] = []
+    for platform_dir in sorted(collect.glob("scraper.*")):
+        for region_dir in sorted(p for p in platform_dir.iterdir() if p.is_dir()):
+            region = region_dir.name.upper()
+            have = {f.name.split(".")[0].split("-r")[0] for f in region_dir.glob("*.json")}
+            for index, row in enumerate(rows, 1):
+                row_region = str(row.get("region") or "").strip().upper()
+                if row_region and row_region != region:
+                    continue
+                qid = str(row.get("id") or "").strip() or f"{index:04d}"  # 与 build_report_data 同一取法
+                if qid not in have:
+                    missing.append(f"{platform_dir.name}/{region_dir.name}/{qid}")
+    return missing
+
+
 def stage_collect(args) -> None:
     """阶段 -1：采集目录是否齐全。采集要付费，驾驶脚本只检查、不代跑。"""
     manifest = args.collect / "collect-manifest.json"
     if args.collect.exists() and not manifest.exists():
-        print(f"○ [-1 采集] {args.collect} 不是 collect_answers.py 产出的目录(无 manifest),跳过采集检查")
-        return
+        missing = missing_cells_without_manifest(args.collect, args.questions)
+        if not missing:
+            print(f"✓ [-1 采集] {args.collect} 没有 manifest,按题库逐格清点:齐全")
+            return
+        message = (f"[-1 采集] {args.collect} 没有 manifest,按题库逐格清点缺 {len(missing)} 格:"
+                   f"{', '.join(missing[:12])}{' …' if len(missing) > 12 else ''}。"
+                   "缺的格不会进分母,报告会少题。用 collect_answers.py 补采,或确认题库与采集目录是同一批")
+        if args.allow_incomplete_collect:
+            print(f"⚠ {message}。已按 --allow-incomplete-collect 放行:{args.allow_incomplete_collect}")
+            return
+        raise Pause(message + ";确实按现有数据出报告时加 --allow-incomplete-collect \"<理由>\"。")
     if not args.regions:
         raise SystemExit("[-1 采集] 采集目录还没建好，必须传 --regions(如 US 或 SG,MY)")
     base = [sys.executable, COLLECTOR, "--questions", args.questions,
@@ -91,11 +124,38 @@ def case_from_bank_config(config: dict) -> dict:
     topics = [t.get("topic") for t in config.get("topics") or [] if isinstance(t, dict) and t.get("topic")]
     if topics:
         fields["主题"] = ",".join(topics)
-    for index, comp in enumerate(config.get("competitors") or [], 1):
-        if isinstance(comp, dict) and comp.get("name") and comp.get("domain"):
-            fields[f"竞品 {index}"] = comp["name"]
-            fields[f"竞品 {index} 官网域名"] = comp["domain"]
+    for index, (name, domain) in enumerate(bank_competitors(config), 1):
+        fields[f"竞品 {index}"] = name
+        fields[f"竞品 {index} 官网域名"] = domain
     return fields
+
+
+def bank_competitors(config: dict) -> list[tuple[str, str]]:
+    """题库里竞品有三种写法：config.competitors 的 {name, domain}、纯字符串，
+    以及 normalize_case 写的 competitor_selection.formal_competitors 的 {name, official_domain}。
+    报告的配置竞品必须带官网域名（load_case 跳过没域名的），没域名的打警告，不静默丢。"""
+    raw = list(config.get("competitors") or [])
+    raw += list(((config.get("competitor_selection") or {}).get("formal_competitors")) or [])
+    seen, out, missing = set(), [], []
+    for comp in raw:
+        if isinstance(comp, str):
+            name, domain = comp.strip(), ""
+        elif isinstance(comp, dict):
+            name = str(comp.get("name") or "").strip()
+            domain = str(comp.get("domain") or comp.get("official_domain") or "").strip()
+        else:
+            continue
+        if not name or name.casefold() in seen:
+            continue
+        seen.add(name.casefold())
+        if domain:
+            out.append((name, domain))
+        else:
+            missing.append(name)
+    if missing:
+        print(f"⚠ [Case] 题库竞品没有官网域名，进不了配置竞品：{', '.join(missing)}。"
+              "在 Case 里补「竞品 N」「竞品 N 官网域名」后用 --case <Case.json> 重跑")
+    return out
 
 
 def resolve_case(args) -> None:
@@ -118,22 +178,43 @@ def resolve_case(args) -> None:
 
 def stage_crawl_integrity(args, out: Path) -> None:
     audit = out / "crawl-integrity.json"
-    if audit.exists():
-        print(f"✓ [0 采集校验] 已存在 {audit}(重跑请先删除)")
+    passed = out / "crawl-integrity.passed"
+    if audit.exists() and passed.exists():
+        print(f"✓ [0 采集校验] 已通过 {audit}(重跑请先删除)")
         return
+    # 审计在阻断时也会写出 crawl-integrity.json：只认通过标记，修完采集重跑一定会重新检查（2026-12-10）
+    target = args.target or case_brand(args.case) or "-"
     cmd = [sys.executable, CRAWL_INTEGRITY, "--collect-dir", args.collect,
-           "--target", args.target or "-", "--out", audit]
+           "--target", target, "--out", audit]
     printable = " ".join(str(c) for c in cmd)
     print(f"→ [0 采集校验] {printable}")
     if args.dry_run:
         return
     result = subprocess.run([str(c) for c in cmd])
     if result.returncode == 2:
-        raise SystemExit(
-            f"[0 采集校验] 有阻断缺陷(退出码 2),按 geo-monitoring/references/crawl-integrity.md 的缺陷分派"
-            f"修采集或显式降级口径后再继续。报告:{audit}")
+        message = (f"[0 采集校验] 有阻断缺陷(审计退出码 2),按 geo-monitoring/references/crawl-integrity.md 的缺陷分派"
+                   f"修采集。报告:{audit}")
+        if not args.allow_crawl_defects:
+            raise Pause(message + "。修完重跑同一命令会重新检查;确实带着缺陷出报告(降级口径)时加 "
+                        "--allow-crawl-defects \"<理由>\",理由要写进报告可用性说明")
+        print(f"⚠ {message}。已按 --allow-crawl-defects 放行:{args.allow_crawl_defects}")
+    if result.returncode not in (0, 1, 2):
+        raise SystemExit(f"[0 采集校验] 审计脚本失败(退出码 {result.returncode})")
     if result.returncode == 1:
-        print(f"⚠ [0 采集校验] 有警告(退出码 1),按缺陷目录补齐口径后再采信指标。报告:{audit}")
+        print(f"⚠ [0 采集校验] 有警告(退出码 1),不暂停;逐条看过 {audit},需要降级口径的写进报告可用性说明")
+    passed.write_text(f"exit={result.returncode}\n", encoding="utf-8")
+
+
+def case_brand(case: Path) -> str:
+    """Case 里的目标品牌：基线不传 --target 时给采集审计用，免得提及分层检查拿占位符当品牌。"""
+    try:
+        raw = json.loads(case.read_text(encoding="utf-8"))
+        config = raw.get("config") if isinstance(raw.get("config"), dict) else None
+        if config:
+            return str((config.get("case_fields") or {}).get("品牌") or config.get("brand_name") or "").strip()
+        return str(raw.get("品牌") or raw.get("品牌名称") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def stage_lexicon(args) -> None:
@@ -181,6 +262,8 @@ def stage_build(args, out: Path) -> None:
         cmd += ["--source-limit", str(args.source_limit)]
     if args.allow_unjudged_domains:
         cmd += ["--allow-unjudged-domains", args.allow_unjudged_domains]
+    if args.topic_labels:
+        cmd += ["--topic-labels", args.topic_labels]
     printable = " ".join(str(c) for c in cmd)
     print(f"→ [2 数据生成] {printable}")
     if args.dry_run:
@@ -358,6 +441,13 @@ def main() -> int:
                         help="售前诊断报告确实不出情感模块时写理由放行")
     parser.add_argument("--allow-missing-diagnosis", default="", metavar="理由",
                         help="售前诊断报告确实不出「诊断与行动」时写理由放行")
+    parser.add_argument("--allow-incomplete-collect", default="", metavar="理由",
+                        help="没有 manifest 的旧采集目录按题库清点缺格时,确实按现有数据出报告才用")
+    parser.add_argument("--allow-crawl-defects", default="", metavar="理由",
+                        help="阶段 0 采集校验有阻断缺陷时,确实降级口径出报告才用;理由写进报告可用性说明")
+    parser.add_argument("--topic-labels", default="",
+                        help="透传 build_report_data:逗号分隔的 题库主题=展示名。"
+                             "当地语言主题的题库必须给,或在 Case 里写「主题映射」")
     parser.add_argument("--allow-unjudged-domains", default="", metavar="理由",
                         help="引用来源未判读超过 5%% 时流水线默认暂停等补判；写明理由才放行")
     parser.add_argument("--source-limit", type=int,

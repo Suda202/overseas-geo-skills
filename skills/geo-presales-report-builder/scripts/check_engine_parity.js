@@ -66,6 +66,8 @@ Object.keys(DATA.slices).forEach(function (key) {
     "third_party_domains", "pages", "official_pages", "citation_units"].forEach(function (f) {
     eq(key, "sources." + f, js.sources[f], s[f]);
   });
+  // 子域榜 2026-12-10 新增；旧 report-data 没有，跳过比对
+  if (s.subdomains) eq(key, "sources.subdomains", js.sources.subdomains, s.subdomains);
   if (DATA.facts.claims && py.sentiment && py.sentiment.summary) {
     var ps = py.sentiment, ms = js.sentiment;
     ["pos_rate", "neg_rate", "pos", "neg"].forEach(function (f) { eq(key, "sentiment.summary." + f, ms.summary[f], ps.summary[f]); });

@@ -100,6 +100,8 @@ KNOWN_PLATFORM_LABELS = dict(core_platforms.LABELS)  # 平台登记表在 geo-me
 
 # 引用来源榜单默认条数（售前）；售后统计传 0 出全量。
 DEFAULT_SOURCE_LIMIT = 20
+# 域名展开后每个域名最多列出的子域数（2026-12-10）
+HOST_ROWS_PER_DOMAIN = 5
 
 
 def discover_platforms(collect_dir: Path) -> list[tuple[str, str]]:
@@ -254,7 +256,8 @@ def domain_bucket(counter) -> tuple[str, str]:
 COMPETITION_FILLS = ["blue", "cyan", "green", "amber", "red"]
 # 可见度与情感共用的展示品牌行数目标：本品和配置竞品先占位，剩余名额按提及率补给开放品牌；
 # 配置竞品超过这个数时全留，不截断本品或配置竞品（Suda 2026-11-27）。
-MAX_DISPLAY_BRANDS = 5
+MAX_DISPLAY_BRANDS = 5  # 旧口径（本品 + 竞品 + 1 个开放品牌），2026-12-04 起改按 TOP_OPEN_BRANDS
+TOP_OPEN_BRANDS = 4
 
 
 # ------------------------------------------------------------------ 小工具
@@ -316,7 +319,6 @@ def round1(value):
     return None if value is None else round(value, 1)
 
 
-is_platform_internal = core_util.is_platform_internal
 clean_url = core_util.strip_tracking_params
 
 
@@ -577,6 +579,28 @@ def build_config(case: dict, topics: list[str], lexicon_entries: list[dict],
     }
     config["config_hash"] = sha256_obj(config)
     return config
+
+
+def brand_name_hints(objects: list[dict], product_line: str = "") -> list[str]:
+    """品牌名体检：提示疑似把产品线、系列名写进品牌名的写法（Suda 2026-12-04）。
+
+    品牌名用买家或行业常用的代表性名称（`Braun`），不是机械取最短；产品线、系列名不进品牌名。
+    机器分不清哪些词是产品线，这里只抓确定会出问题的两种，全部只提示、不拦截：
+    名字里有产品线常用的间隔号（`Silk·expert`）、名字包含 Case 的产品线。
+    """
+    hints: list[str] = []
+    line = normalize_text(product_line or "")
+    for obj in objects:
+        name = str(obj.get("canonical_name") or "").strip()
+        if not name:
+            continue
+        if any(mark in name for mark in ("·", "•")):
+            hints.append(f"{name}：名字含间隔号，疑似把产品线/系列名写进了品牌名")
+            continue
+        if obj.get("role") in ("target", "competitor"):
+            if len(line) >= 4 and line in normalize_text(name):
+                hints.append(f"{name}：名字含产品线「{product_line}」")
+    return hints
 
 
 def merge_lexicon(obj: dict, aliases, domains, alias_owner: dict) -> None:
@@ -928,9 +952,9 @@ def build_slice(region: str, platform: str, topic: str, config: dict, bank: dict
     configured = [r for r in rows if _show_configured(r)]
     open_rows = sorted([r for r in rows if r["role"] == "open"],
                        key=lambda r: (-(r["mention_rate"] or 0), r["name"]))
-    # 展示集合：本品与配置竞品必留，剩余名额按提及率补给开放品牌，总数不超过 MAX_DISPLAY_BRANDS 行。
-    # 表单限 3 个竞品，所以正常是本品 + 3 竞品 + 1 个开放品牌（Suda 2026-11-27）。
-    display = (configured + open_rows)[:MAX_DISPLAY_BRANDS]
+    # 展示集合：本品与配置竞品必留，另按提及率取前 4 个开放品牌（Suda 2026-12-04，
+    # 推翻 2026-11-27 的「合计不超过 5 个」：提及率高的开放品牌不能因为名额被挤掉）。
+    display = configured + open_rows[:TOP_OPEN_BRANDS]
     by_mention = sorted(display, key=lambda r: (-(r["mention_rate"] or 0), r["role"] != "target"))
     rank_lookup = rank_lookup_of(rows)
     max_rate = max([r["mention_rate"] or 0 for r in by_mention] or [0])
@@ -1044,7 +1068,7 @@ def build_facts(index: dict, config: dict, regions: list[str]) -> dict:
     预算切片只覆盖单选组合；多选（几个平台、几种意图类型、几个主题合在一起）在页面里把
     选中的回答筛出来，按与 build_slice 同一套公式算。只存可加的原始事实，不存百分比：
       answers[i] = {r 市场, p 平台显示名, q 题号, n 第几次, m [[对象下标, 位置]], c [[官网归属对象下标|-1,
-                    域名下标, 来源类型下标, 页面下标|-1, 是否表格行]], s 商品卡|null}
+                    域名下标, 来源类型下标, 页面下标|-1, 是否表格行, host 下标|-1]], s 商品卡|null}
       s = {f 本条是否带商品字段（1/0/null）, t 卡数, k [[对象下标|-1, 卡位, 是否官网链接, SKU 下标|-1]]}
     顺序与 collect_answers 一致（平台 → 市场 → 回答），页面按这个顺序遍历，页面类别取首次出现、
     域名类别并列取先出现的，结果才和预算切片一致。assets/report-engine.js 是消费方，
@@ -1056,6 +1080,7 @@ def build_facts(index: dict, config: dict, regions: list[str]) -> dict:
     sku_map = config.get("sku_map") or []
     sku_names = [rule["name"] for rule in sku_map] + ([UNMATCHED_SKU] if sku_map else [])
     domains: dict[str, int] = {}
+    hosts: dict[str, int] = {}
     urls: dict[str, int] = {}
     stypes: dict[str, int] = {}
 
@@ -1075,12 +1100,14 @@ def build_facts(index: dict, config: dict, regions: list[str]) -> dict:
                 cites = []
                 for c in answer["citations"]:
                     owner = c.get("matched_official_object_id")
-                    domain = c.get("registrable_domain") or c.get("host") or ""
+                    domain = core_util.display_domain(c.get("host") or "", c.get("registrable_domain")) or ""
+                    host = core_util.normalize_host(c.get("host") or "")
                     canonical = c.get("canonical_url")
                     cites.append([obj_index.get(owner, -1) if owner else -1,
                                   slot(domains, domain), slot(stypes, c.get("source_type") or "other"),
                                   slot(urls, canonical) if canonical else -1,
-                                  1 if c.get("in_table_row") else 0])
+                                  1 if c.get("in_table_row") else 0,
+                                  slot(hosts, host) if host else -1])
                 shop = None
                 cards = answer.get("product_cards")
                 if cards is not None:
@@ -1099,6 +1126,7 @@ def build_facts(index: dict, config: dict, regions: list[str]) -> dict:
                      "domain": (o.get("official_domains") or [""])[0],
                      "topics": o.get("topics") or []} for o in objects],
         "domains": list(domains),
+        "hosts": list(hosts),
         "urls": list(urls),
         "source_types": [{"key": k, "bucket": SOURCE_BUCKET.get(k, ("其他", ""))[0]} for k in stypes],
         "bucket_order": SOURCE_BUCKET_ORDER,
@@ -1150,6 +1178,8 @@ def build_sources(metrics: dict, answers: list[dict],
     page_answers: dict[str, set] = defaultdict(set)
     page_meta: dict[str, dict] = {}
     domain_types: dict[str, Counter] = defaultdict(Counter)
+    host_types: dict[str, Counter] = defaultdict(Counter)
+    host_domain: dict[str, str] = {}
     raw_page_counts: Counter = Counter()
     official_page_counts: Counter = Counter()
     target_mention_by_answer: dict[str, bool] = {}
@@ -1159,9 +1189,13 @@ def build_sources(metrics: dict, answers: list[dict],
             # 域名计数不看 canonical_url：没有规范化 URL 的引用也有 host，引擎侧同样计入，
             # 这里跳过会让域名份额和渲染层对不上（2026-11-18 修）。
             source_type = citation.get("source_type") or "other"
-            domain = citation.get("registrable_domain") or citation.get("host") or ""
+            domain = core_util.display_domain(citation.get("host") or "", citation.get("registrable_domain")) or ""
             if domain:
                 domain_types[domain][source_type] += 1
+                host = core_util.normalize_host(citation.get("host") or "")
+                if host:
+                    host_types[host][source_type] += 1
+                    host_domain[host] = domain
             canonical = citation.get("canonical_url")
             if not canonical:
                 continue
@@ -1221,6 +1255,24 @@ def build_sources(metrics: dict, answers: list[dict],
         if len(third_party_rows) >= 5:
             break
 
+    # 子域层（2026-12-10 Suda）：域名榜按可注册域名聚合，域名行可展开看下面的子域。
+    # 输出的是「非根域 host」——host 与所属域名相同的不出（域名行已经覆盖），所以这批行就是子域。
+    # 应用商店页（play.google.com、apps.apple.com）是 google.com、apple.com 的子域，不再单列成域名。
+    # 每个域名只出引用次数最多的 HOST_ROWS_PER_DOMAIN 个子域，份额分母与域名榜一致。
+    raw_host_counts = {host: sum(counter.values()) for host, counter in host_types.items()}
+    hosts_by_domain: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    for host, raw_count in raw_host_counts.items():
+        domain = host_domain.get(host, "")
+        if not domain or host == domain:  # 根域本身不用再列一行，域名行已覆盖
+            continue
+        hosts_by_domain[domain].append((host, raw_count))
+    host_rows = []
+    for domain in sorted(hosts_by_domain):
+        for host, raw_count in sorted(hosts_by_domain[domain], key=lambda kv: (-kv[1], kv[0]))[:HOST_ROWS_PER_DOMAIN]:
+            bucket, _ = domain_bucket(host_types.get(host))
+            share = raw_count / raw_total if raw_total else None
+            host_rows.append([host, domain, fmt_pct(share) if share is not None else "—", bucket])
+
     # 页面与官网页面同样按未去重引用次数挑选、排序、算份额（与域名/类别/KPI 一致）。
     # 不用 core 的 top_pages/official_pages——那是「去重到回答」的名次，会让份额大的页排在
     # 份额小的页下面。并列按 URL 字典序，保证可复算。
@@ -1254,12 +1306,16 @@ def build_sources(metrics: dict, answers: list[dict],
     # 引用率：至少引用一次该来源的回答 ÷ 有效回答（按回答计，与按次数计的引用份额并列；参照现行基线报告样稿）
     answers_n = len(discovery)
     domain_answers: dict[str, set] = defaultdict(set)
+    host_answers: dict[str, set] = defaultdict(set)
     type_answers: dict[str, set] = defaultdict(set)
     for answer in discovery:
         for citation in answer["citations"]:
-            domain = citation.get("registrable_domain") or citation.get("host") or ""
+            domain = core_util.display_domain(citation.get("host") or "", citation.get("registrable_domain")) or ""
             if domain:
                 domain_answers[domain].add(answer["answer_id"])
+            host = core_util.normalize_host(citation.get("host") or "")
+            if host:
+                host_answers[host].add(answer["answer_id"])
             bucket = SOURCE_BUCKET.get(citation.get("source_type") or "other", ("其他", ""))[0]
             type_answers[bucket].add(answer["answer_id"])
 
@@ -1269,6 +1325,7 @@ def build_sources(metrics: dict, answers: list[dict],
     rates = {
         "types": {row[0]: rate(type_answers.get(row[0], ())) for row in types_rows},
         "domains": {row[0]: rate(domain_answers.get(row[0], ())) for row in domain_rows},
+        "subdomains": {row[0]: rate(host_answers.get(row[0], ())) for row in host_rows},
         "pages": {row[0]: rate(page_answers.get(row[0], ()))
                   for row in page_rows + official_rows},
     }
@@ -1280,6 +1337,7 @@ def build_sources(metrics: dict, answers: list[dict],
         "rates": rates,
         "types": types_rows,
         "domains": domain_rows,
+        "subdomains": host_rows,
         "third_party_domains": third_party_rows,
         "pages": page_rows,
         "official_pages": official_rows,
@@ -2508,6 +2566,12 @@ def main(argv=None) -> int:
     config = build_config(case, topics, lexicon_entries, load_domain_cache(args.domain_cache),
                           core_util.read_case_sensitive_aliases(args.lexicon),
                           core_util.read_lexicon_list(args.lexicon, "competitor_site_domains"))
+    name_hints = brand_name_hints(config["objects"], case.get("category") or "")
+    if name_hints:
+        print("品牌名提示：品牌名用买家或行业常用的代表性名称，产品线、系列名不进品牌名"
+              "（见 geo-metrics SKILL「品牌词表」）：", file=sys.stderr)
+        for hint in name_hints:
+            print(f"  - {hint}", file=sys.stderr)
     if args.sku_map:
         config["sku_map"] = json.loads(Path(args.sku_map).read_text(encoding="utf-8"))
     bank = build_question_bank(rows, config, topics)

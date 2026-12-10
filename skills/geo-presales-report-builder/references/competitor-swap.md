@@ -13,14 +13,16 @@ Suda 原话:**「只有情感板块的展示可以这么搞,因为是整体的�
 
 ## 正确做法:恢复全品牌判读数据后重跑 `attach_sentiment`,不要手写补丁
 
-`attach_sentiment.py` **不是重跑判读**——它只把磁盘上已经判好的标签(`<品牌>-labels.json`)合并进 `report-data.json`,没有任何模型调用。它的逐回答逻辑(`build_answer_sentiment`)本身就是上述门禁:按 `(question_id, region, platform)` 匹配,只有该回答真的被判出过该品牌的句子(即回答确实提到了它)才会挂情感。
+`attach_sentiment.py` **不是重跑判读**——它只把磁盘上已经判好的 Claim(`claims.json`)合并进 `report-data.json`,没有任何模型调用。它的逐回答逻辑本身就是上述门禁:按 `(question_id, region, platform)` 匹配,只有该回答真的被抽出过该品牌的 Claim(即回答确实提到了它)才会挂情感。
 
-所以换品牌的顺序是:
+所以换品牌的顺序是(Claim 层;句级降级路径的旧报告见文末):
 
-1. 确认新品牌有完整判读产物:units 抽取 → `sentiment-batches/<品牌>-labels.json` → `<品牌>-claims.json`(claims 过 `prep_sentiment_handoff.py check-claims`,退出码 0)。
-2. 把这些判读文件放进报告目录的 `sentiment-claims/`(注意 `judged-sentences.json` 要含新品牌的 `positive`/`negative` 数组)。
-3. 用新的 `--brands` 列表重跑 `attach_sentiment.py`(纯数据合并),再 render。
-4. 复核:新品牌在有提及的回答里有情感、无提及的回答里为 `—`;聚合板块的新品牌数字与 `check-claims` 对账一致。
+1. 新品牌的 sentiment units 要已抽出(`sentiment_sentences.py extract` 按 `--lexicon` 抽全部纳入品牌,一般已有)。按 Claim 层契约补抽新品牌的 claim 追加进 `claims-raw.json`;新 claim 文本按已有 `claim-attributes.json`、`attribute-themes.json` 归类,出现新 attribute 时只补这几条映射。
+2. 重跑 `sentiment_sentences.py claims-assemble`(problems 为空)和 `claims-metrics --brands "<新展示品牌列表>"`。
+3. 用新的 `--brands` 列表重跑 `attach_sentiment.py --claims <claims.json>`(纯数据合并),再 verify、render。用驾驶脚本时改 `--brands` 后重跑同一命令即可(3g–3i 每次都重跑)。
+4. 复核:新品牌在有提及的回答里有情感、无提及的回答里为 `—`;聚合板块的新品牌数字与 `claims-metrics.json` 对账一致。
+
+句级降级路径(不带 `--claims` 的旧报告):判读产物是 `sentiment-batches/<品牌>-labels.json`,claims 过 `prep_sentiment_handoff.py check-claims`,再重跑 `attach_sentiment.py`。
 
 **不要手写数据补丁改 `details[key].sentiment`**:那等于把 `build_answer_sentiment` 的门禁逻辑重新实现一遍,更容易把没提及的品牌塞进去。
 

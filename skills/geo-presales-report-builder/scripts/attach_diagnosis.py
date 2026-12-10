@@ -61,9 +61,19 @@ NOT_SEEN = re.compile(r"不在[^，。；]{0,8}名单|没有出现|都没(有)?�
 AI_SILENT = re.compile(r"尚未|没有(引用|提到|提及)|未(引用|提到|提及)|没提")
 
 
+# 发现、替代题：题面没点本品，AI 自己挑候选。判「有没有出现」只数这两类题的回答（2026-12-10）。
+# 「被提及」只看正文里有没有品牌名（明细 brands 的 target），不判 AI 是否在推荐它——推荐是主观判断，容易错（Suda 2026-12-10）
+RECOMMEND_INTENTS = {"发现", "替代"}
+# difficulty.py 判的三种障碍在报告里的原因短句（attach_difficulty.opt_reason）
+BARRIER_REASONS = {"AI 推荐的多是别的品类", "竞品的关键参数更强", "AI 主要引用第三方网站"}
+
+
 def topic_mentions(report: dict) -> dict:
-    """按 report-data 明细数每个主题里目标品牌被提及的回答数。"""
-    questions = {int(q["qid"]): q.get("topic") or "" for q in (report.get("meta") or {}).get("questions") or []
+    """按 report-data 明细数每个主题的回答数与目标品牌被提及数，发现、替代题和点名题分开。
+
+    返回 {topic: {"rec": 发现、替代题回答数, "rec_hit": 其中提到品牌的, "named": 点名类回答数, "named_hit": …}}。
+    """
+    questions = {int(q["qid"]): q for q in (report.get("meta") or {}).get("questions") or []
                  if str(q.get("qid", "")).isdigit()}
     counts: dict = {}
     for key, row in (report.get("details") or {}).items():
@@ -71,12 +81,37 @@ def topic_mentions(report: dict) -> dict:
             qid = int(key.split("|")[2].partition("-r")[0])
         except (IndexError, ValueError):
             continue
-        topic = questions.get(qid)
+        q = questions.get(qid)
+        if q is None:
+            continue
+        kind = "rec" if q.get("intent") in RECOMMEND_INTENTS else "named"
+        hit = any(b.get("target") for b in row.get("brands") or [])
+        entry = counts.setdefault(q.get("topic") or "", {"rec": 0, "rec_hit": 0, "named": 0, "named_hit": 0})
+        entry[kind] += 1
+        entry[f"{kind}_hit"] += 1 if hit else 0
+    return counts
+
+
+def topic_barriers(report: dict) -> dict:
+    """报告接了难度（5c）时，每个主题评估过的题数和有障碍的题数：{topic: (有障碍, 评估过)}。"""
+    prompts = (report.get("difficulty") or {}).get("prompts") or {}
+    topic_of = {str(q.get("qid")): q.get("topic") or "" for q in (report.get("meta") or {}).get("questions") or []}
+    out: dict = {}
+    for qid, entry in prompts.items():
+        topic = topic_of.get(str(qid))
         if topic is None:
             continue
-        hit = any(b.get("target") for b in row.get("brands") or [])
-        counts[topic] = counts.get(topic, 0) + (1 if hit else 0)
-    return counts
+        barrier, total = out.get(topic, (0, 0))
+        out[topic] = (barrier + (1 if entry.get("opt_reason") in BARRIER_REASONS else 0), total + 1)
+    return out
+
+
+def basis_line(topic: dict, head: str) -> str:
+    """opt_priority_basis 里以 head 开头的那一行（去掉 head 和冒号）。"""
+    for line in str(topic.get("opt_priority_basis") or "").splitlines():
+        if line.strip().startswith(head):
+            return line.strip()[len(head):].lstrip("：: ")
+    return ""
 
 
 def iter_texts(diagnosis: dict):
@@ -103,15 +138,28 @@ def check_claims(report: dict, diagnosis: dict) -> None:
 
     mentions = topic_mentions(report)
     for t in diagnosis.get("topics") or []:
-        n = mentions.get(t.get("topic"), 0)
-        if not n:
+        c = mentions.get(t.get("topic"))
+        if not c:
             continue
+        # 有发现、替代题的主题只数这两类：点名题里品牌必然被提到，不能拿来否定「没出现」
+        if c["rec"]:
+            n, scope = c["rec_hit"], f"发现、替代题 {c['rec']} 条回答里"
+        else:
+            n, scope = c["named_hit"], f"点名题 {c['named']} 条回答里"
         for field in ("gap", "next", "opt_priority_basis", "changeability_basis"):
             text = str(t.get(field) or "")
             m = NOT_SEEN.search(text)
-            if m:
-                print(f"警告：主题「{t.get('topic')}」里目标品牌被提及 {n} 条回答，{field} 却写「{m.group(0)}」，"
+            if n and m:
+                print(f"警告：主题「{t.get('topic')}」{scope}有 {n} 条提到目标品牌，{field} 却写「{m.group(0)}」，"
                       "回到素材包「本品被提及的回答」核对")
+
+    barriers = topic_barriers(report)
+    for t in diagnosis.get("topics") or []:
+        barrier, total = barriers.get(t.get("topic"), (0, 0))
+        effect = basis_line(t, "只改官网的效果")
+        if total and barrier * 2 > total and effect[:1] in ("好", "高"):
+            print(f"警告：主题「{t.get('topic')}」评估过的 {total} 道题里 {barrier} 道有障碍（品类错位 / 硬规格劣势 / "
+                  f"第三方主导），只改官网的效果却写「{effect[:12]}」；过半有障碍不能写「好」")
 
     hits = [(where, m.group(0), text) for where, text in iter_texts(diagnosis) for m in [ABSENCE.search(text)] if m]
     if hits:

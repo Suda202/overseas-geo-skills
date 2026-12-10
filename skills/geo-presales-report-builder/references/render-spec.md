@@ -88,9 +88,9 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
 分析师写的诊断,不是脚本算的。售前诊断报告必出:缺 `diagnosis.json` 时流水线停在阶段 5d(确实不出加 `--allow-missing-diagnosis "<理由>"`);售后基线按 config `extra_modules` 里的 `diagnosis` 决定。写法规则在 geo-gap-diagnosis `references/diagnosis-writing.md`,素材由它的 `scripts/diagnosis_materials.py` 整理。
 
 - **接入**:`scripts/attach_diagnosis.py --report report-data.json --diagnosis diagnosis.json --out report-data.json`(原样写进顶层 `diagnosis`);`run_pipeline.py --diagnosis`、基线 config 的 `diagnosis` 键会自动跑这一步(阶段 5d)。
-- **四张诊断卡**:核心洞察、可见度、引用、情感模块末尾各一张,读 `module_insights.<overview|competition|sources|distribution>` 的 `headline` 和 `points`(points 允许 `<strong>`)。模板自动生成的「结论」卡已删(Suda 2026-11-27:只复述看板数字,没有信息量);某个模块没写诊断就不出这张卡,该模块也就没有结论层。
+- **四张诊断卡**:核心洞察、可见度、引用、情感模块末尾各一张,读 `module_insights.<overview|competition|sources|distribution>` 的 `headline` 和 `points`(points 用 `**加粗**`；渲染层先转义再转 markdown，写 `<strong>` 会原样显示成文字)。模板自动生成的「结论」卡已删(Suda 2026-11-27:只复述看板数字,没有信息量);某个模块没写诊断就不出这张卡,该模块也就没有结论层。
 - **「诊断与行动」模块**(情感之后、问题明细之前)三张表:
-  - 主题诊断 `topics[]`(按分析师给的顺序排,先做的在前):主题 / 优化优先级(`opt_priority` 高中低,没有时退回 `priority`)/ 差在哪 `gap` / 做什么 `next`。优化优先级由分析师综合需求、AI 认知差距、优化难度判;页面只显示档位,鼠标悬停(或键盘聚焦)在档位标签上弹出理由 `opt_priority_basis`(三行:需求 / AI 认知差距 / 只改官网的效果,用 `\n` 分隔,对客说法,不出「可改变性」等内部用语);`awareness_gap`、`changeability` 留在数据里不显示(Suda 2026-11-24)。悬停浮层与指标 i 提示共用 `bindTips`,任何带 `has-tip` 和 `data-tip` 的元素都能用。
+  - 主题诊断 `topics[]`(按分析师给的顺序排,先做的在前):主题 / 优化优先级(`opt_priority` 高中低,没有时退回 `priority`)/ 差在哪 `gap` / 做什么 `next`。优化优先级由分析师综合需求、AI 认知差距、优化难度判;页面只显示档位,鼠标悬停(或键盘聚焦)在档位标签上弹出理由 `opt_priority_basis`(三行:需求 / AI 认知差距 / 只改官网的效果,用 `\n` 分隔,对客说法,不出「可改变性」等内部用语);`awareness_gap` 留在数据里不显示(Suda 2026-11-24;`changeability` 2026-12-10 起不再写,旧数据里有也不显示)。悬停浮层与指标 i 提示共用 `bindTips`,任何带 `has-tip` 和 `data-tip` 的元素都能用。
   - AI 说错或说不清的品牌事实 `conflicts[]`:事项 `item` / AI 怎么说 `ai_says` / 官网怎么写 `site_says` / 影响 `impact` / 怎么改 `fix`。只放有影响的几条。
   - 行动清单 `missing_pages[]`:优先级 `priority`(P0–P3 或「可选」,窄列)/ 要做什么 `page`(前面带类型小标签 `type`)/ 放在哪 `where` / 为什么 `evidence`(末尾附参照 `reference`,网址只显示域名,点开新窗口)。
 - 诊断内容是全量口径,不随筛选变化;不写口径说明。`scope_note`、`actions` 字段已停用(旧数据里有也不显示)。
@@ -130,7 +130,7 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
 
 ## 交互与文案
 
-- **品牌显示名精简**:数据层的 key 可能带品类/产品线后缀(如 `Waterdrop Water Purifier`),榜单与其他展示位置用 `displayBrand()` 剥掉后缀,让客户读到品牌本身;**别名匹配仍用全称**,精简只发生在展示层,不要在数据层改 key。后缀词表由数据层 `--brand-suffixes`(逗号分隔)注入 `meta.brand_suffixes`,**换品类时必须提供**(如显示屏品类给 `LED,Display`);留空或为空数组时渲染层用内置净水器词表兜底。目标品牌展示时保留 `★` 标记,清洗后回落原名。
+- **品牌名以数据层为准,渲染层不改名**(Suda 2026-12-04):数据层的品牌名必须是**买家或行业常用的代表性名称**(`Braun`、`Philips`;不是机械取最短,`HTC VIVE`、`BCD Travel` 这类官方复合名照用),产品线、系列名不进品牌名;别名先用官网和搜索推理补齐,产品线、系列名是否计入提及等采集结果出来再定。榜单、矩阵、情感条、图例、抽屉品牌对比一律直接显示这个名字,别名匹配也用它。存量数据里品牌名带品类/产品线后缀时(如 `Waterdrop Water Purifier`),`displayBrand()` 仍会按 `meta.brand_suffixes` 剥掉,但这只是兜底:**新报告遇到这种名字,回 Case 和词表改名,不要靠剥后缀**。后缀词表由 `--brand-suffixes`(逗号分隔)注入,留空或为空数组时用内置净水器词表兜底。目标品牌展示时保留 `★` 标记,清洗后回落原名。
 - **品牌 logo 取不到时显示首字母占位块**(`entity-logo-fallback`),保持行对齐——原来用 `this.remove()` 会留出空白、把整行撑歪。`onerror` 属性值用双引号包裹时,内部双引号必须转义成 `&quot;`。
 - 筛选项:诊断意图用下拉框;「国家」统一叫**「地区」**;搜索框加宽。
 - 同一个问题的不同平台 / 地区 variant tab 放**抽屉顶部**;主题汇总行默认展开。
@@ -147,7 +147,7 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
 | 位置 | 识别范围 |
 |---|---|
 | 回答详情(抽屉)的品牌提及 | **全量识别**:本品 + 配置竞品 + 开放词表里所有可识别到的品牌 |
-| 可见度板块的榜单/占比 | 只展示本主题所属产品线的品牌:本品 + 该线配置竞品 + 按提及率补的开放品牌,合计最多 5 个(表单限 3 个竞品,正常是本品 + 3 竞品 + 1 个开放品牌;Suda 2026-11-27) |
+| 可见度板块的榜单/占比 | 只展示本主题所属产品线的品牌:本品 + 该线配置竞品 + 按提及率取的前 4 个开放品牌(Suda 2026-12-04) |
 | 回答情感(抽屉内) | 只在**指定品牌集**内判读展示——该回答提到了指定品牌里的哪个,才展示哪个的正负向 |
 
 - 抽屉的品牌提及必须全量,因为它直接决定品牌提及率排名与声量份额的统计基础(客户原话:「品牌提及不是识别所有可识别的本品+同类竞品品牌吗?为什么没识别,你应该全量检查一下哦,这会影响品牌提及率排名和声量份额的统计」)。

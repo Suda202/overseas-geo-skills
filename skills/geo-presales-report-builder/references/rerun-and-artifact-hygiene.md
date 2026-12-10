@@ -2,10 +2,10 @@
 
 本规范用于已经交付过、但需要修复数据清洗器、抽取器或渲染器的报告。核心原则是：**先在隔离输出验证，再替换正式产物；索引变化时按内容迁移判读，不能按旧数组位置硬套。**
 
-**与 Claim 层路径的关系**：
+**先看报告走哪条情感路径**（`report-data.json` 的 `sentiment.metric_basis`）：
 
-- 若报告已升级到 Claim 层（`sentiment.metric_basis = "claim_signals"`），判读产物的索引基座是 `claims.json` 的 `unit_index`。重抽 units 后旧 claims 会整体失效——**不能改索引硬套**，应重新走 Claim 抽取（`claims-assemble` 会校验索引越界与品牌不符），再按下方第 2 节的内容键规则做人工核对。
-- 若仍在句级降级路径，按本文档第 2 节的 `(platform, region, question_id, brand, 规范化句子)` 内容键迁移 labels 与 `judged-sentences.json`。
+- **Claim 层（`claim_signals`，2026-09 起的默认路径，驾驶脚本只走这条）**：判读产物的索引基座是 `claims-raw.json` / `claims.json` 的 `unit_index`。重抽 units 后旧 claims 整体失效——**不能改索引硬套**。用第 2 节的内容键把旧 claim 按 `(platform, region, question_id, brand, 规范化句子)` 对到新 unit，对得上的改写 `unit_index`，对不上的重新抽取；然后重跑 `sentiment_sentences.py claims-assemble`（会校验索引越界与品牌不符）和 `claims-metrics`，聚类映射 `claim-attributes.json`、`attribute-themes.json` 按 claim / attribute 文本复用，不用重做。
+- **句级降级路径（只有不带 `--claims` 的旧报告）**：才用第 2 节末尾的 `prep_sentiment_handoff.py` 迁移 labels 与 `judged-sentences.json`。
 - 两条路径的共同底线：**确定性清洗不得改变任何人的语义判断**；清洗只应让同一判断落到相同的句子/观点上。
 
 ## 1. 先保留旧交付物，隔离重跑
@@ -24,9 +24,9 @@
 - 用 `(platform, region, question_id, brand, 规范化后的完整句子)` 建立内容键；规范化只处理确定性噪声和多余空白，不改变语义。
 - 旧 units 的每一条都能在新 units 中找到唯一对应项；重复键必须按原出现顺序逐个配对并记录。
 - 旧 units 在新 units 中保持有序子序列；若顺序变化、缺句、重复无法消歧或品牌归属变化，立即停止并重新判读，不猜索引。
-- 每个展示品牌的 positive / negative labels 全部成功映射；迁移前后正负数量、品牌集合和方向互斥性一致。
+- 每个展示品牌的正负判读（Claim 层是 claims，句级是 labels）全部成功映射；迁移前后正负数量、品牌集合和方向互斥性一致。
 
-迁移后必须重新执行：
+句级降级路径迁移后必须重新执行（Claim 层不跑这三条，跑上面的 `claims-assemble` 和 `claims-metrics`）：
 
 ```bash
 python3 scripts/prep_sentiment_handoff.py split \
@@ -75,8 +75,8 @@ python3 scripts/prep_sentiment_handoff.py check-claims \
 
 - 原始采集校验结果及是否采用降级口径；
 - 旧/新 units 数量、成功映射数量、未映射数量；
-- 每个展示品牌的 labels 正负数量；
-- claims 校验的 problems/warnings；
+- 每个展示品牌的正负判读数量（claims 或 labels）；
+- `claims-assemble` 的 problems（句级路径是 `check-claims`）；
 - `verify_report_data.py` 的切片数和退出码；
 - 残留文案、翻译疑似清单和最终 HTML 字节数；
 - 正式文件与快照的路径及字节一致性结果。

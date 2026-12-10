@@ -116,12 +116,12 @@ main{padding:28px 0 88px}
 .domain-row .share{text-align:right;font:12px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
 .bar-row{display:grid;grid-template-columns:118px minmax(0,1fr) 46px;gap:11px;align-items:center}
 .source-type-list .bar-row{grid-template-columns:104px minmax(0,1fr) 46px}
-.compare-bars .bar-row{grid-template-columns:20px fit-content(208px) minmax(0,1fr) 46px;gap:4px}
+.compare-bars .bar-row{grid-template-columns:20px minmax(104px,34%) minmax(0,1fr) 46px;gap:4px}
 [data-source-domains] .bar-row{grid-template-columns:152px minmax(0,1fr) 46px}
 .bar-label{font-size:13.5px;font-weight:500;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
 .bar-label small{display:block;margin-top:2px;color:var(--muted);font:9px/1.4 var(--mono)}
 .compare-bars .bar-label,.domain-label{display:flex;align-items:center;gap:8px}
-.compare-bars .bar-label{white-space:nowrap}
+.compare-bars .bar-label{white-space:nowrap;overflow:hidden}
 .compare-bars .bar-rank{color:var(--muted);font:500 14px/1 var(--mono);font-variant-numeric:tabular-nums;text-align:left}
 .compare-bars .open-badge{display:none}
 .compare-bars .bar-row.is-target .bar-label{color:var(--ink);font-weight:600}
@@ -156,10 +156,10 @@ main{padding:28px 0 88px}
 
 /* ---------- 平均提及位置表 ---------- */
 .rankdots{display:grid}
-.rankdots-head{display:grid;grid-template-columns:138px minmax(0,1fr) 64px;gap:11px;padding-bottom:4px;color:var(--quiet);font:800 10px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.rankdots-head{display:grid;grid-template-columns:104px minmax(0,1fr) 64px;gap:11px;padding-bottom:4px;color:var(--quiet);font:800 10px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
 .rankdots-head span:last-child{text-align:right}
-.rankdot-row{display:grid;grid-template-columns:fit-content(200px) minmax(0,1fr) 64px;gap:11px;align-items:center;padding:13px 0}
-.rankdot-name{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink-2);white-space:nowrap}
+.rankdot-row{display:grid;grid-template-columns:minmax(104px,30%) minmax(0,1fr) 64px;gap:11px;align-items:center;padding:13px 0}
+.rankdot-name{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink-2);white-space:nowrap;overflow:hidden}
 .rankdot-row.is-target .rankdot-name{font-weight:600;color:var(--ink)}
 .rankdot-track{position:relative;height:1px;background:var(--line)}
 .rankdot-track i{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:var(--ink);transform:translate(-50%,-50%);box-shadow:0 0 0 3px var(--paper)}
@@ -628,10 +628,11 @@ footer .shell{display:flex;justify-content:space-between;gap:20px;border-top:1px
   .kpi:nth-child(2n){border-left:0;padding-left:0}
   .kpi:nth-child(n+2){border-top:1px solid var(--line-2);padding-top:14px}
   .bar-row{grid-template-columns:100px minmax(0,1fr) 42px}
-  .compare-bars .bar-row{grid-template-columns:20px fit-content(142px) minmax(0,1fr) 42px;gap:4px}
+  .compare-bars .bar-row{grid-template-columns:20px minmax(96px,42%) minmax(0,1fr) 42px;gap:4px}
   .compare-bars .bar-label{gap:6px;font-size:12.5px}
   .compare-bars .bar-label .entity-logo{width:16px;height:16px;flex-basis:16px}
-  .rankdot-row{grid-template-columns:fit-content(150px) minmax(0,1fr) 58px;gap:8px}
+  .rankdots-head{grid-template-columns:96px minmax(0,1fr) 58px;gap:8px}
+  .rankdot-row{grid-template-columns:minmax(96px,38%) minmax(0,1fr) 58px;gap:8px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition-duration:.01ms!important}}
 @media print{
