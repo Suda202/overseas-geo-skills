@@ -228,8 +228,9 @@ def entity_terms(config: dict) -> list[str]:
     """
     case_fields = config.get("case_fields") if isinstance(config.get("case_fields"), dict) else {}
     aliases = [v for k, v in case_fields.items() if str(k).startswith("品牌别名") and str(v).strip() not in ("", "无")]
+    competitors = [c.get("name") if isinstance(c, dict) else c for c in config.get("competitors") or []]
     terms = [config.get("brand_name"), *(config.get("brand_aliases") or []), *(config.get("aliases") or []),
-             *aliases, *(config.get("competitors") or [])]
+             *aliases, *competitors]
 
     def walk(node: object) -> None:
         if isinstance(node, dict):
@@ -429,6 +430,47 @@ def scope_checks(
         warnings.append(f"[W37] {' / '.join(group)}: same Topic, attribute and evidence-backed constraints — one "
                         f"purchase decision asked {len(group)} times; keep one, or give the others a "
                         f"condition their evidence carries")
+    _signal_coverage(config, questions, warnings)
+
+
+def _signal_coverage(config: dict, questions: list[dict], warnings: list[str]) -> None:
+    """W69: every 需求信号 with a 约束条件 needs a carrier Prompt or a written reason.
+
+    The failure this catches (Ulike 2026-12-03): research produced signals for
+    warranty, safety and skin/hair fit, but the Prompt set never asked them —
+    the signals sat in `buyer_quotes` and no metric showed the gap. A signal is
+    covered when any Prompt's `constraints`, `attribute_ref` or
+    `condition_basis` carries its constraint keyword. Deliberate exclusions
+    (structural product gaps, information/evaluation intent) write
+    `not_prompt_reason` on the signal; anything else is a gap to fix or explain.
+    """
+    quotes = config.get("buyer_quotes") or []
+    if not quotes:
+        return
+    covered: set[str] = set()
+    for row in questions:
+        covered.update(_scope_gates.constraint_keywords(row.get("constraints")))
+        covered.update(_scope_gates.constraint_keywords(row.get("attribute_ref")))
+        covered.update(_scope_gates.condition_basis(row).keys())
+    evidence = list(covered)
+    missing: list[tuple[str, str]] = []
+    for entry in quotes:
+        if not isinstance(entry, dict):
+            continue
+        cell = str(entry.get("约束条件") or entry.get("constraint") or entry.get("约束") or "")
+        keywords = _scope_gates.constraint_keywords(cell)
+        if not keywords:
+            continue
+        if str(entry.get("not_prompt_reason") or "").strip():
+            continue
+        qid = str(entry.get("输入编号") or entry.get("input_id") or "").strip()
+        for keyword in keywords:
+            if not _scope_gates.keyword_supported(keyword, evidence):
+                missing.append((qid, keyword))
+    if missing:
+        shown = "; ".join(f"{qid} {kw}" for qid, kw in missing[:8])
+        warnings.append(f"[W69] 需求信号有约束但没有对应题，也没写 not_prompt_reason（{len(missing)} 条）：{shown}"
+                        f"{' …' if len(missing) > 8 else ''}")
 
 
 def normalized_intent(row: dict, errors: list[str]) -> str:

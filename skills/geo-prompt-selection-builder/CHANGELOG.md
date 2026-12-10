@@ -1,3 +1,44 @@
+## 3.27.0（2026-12-10）finalize 把品牌资料并进题库；validator 认对象形式的竞品
+
+- 触发依据：Suda 2026-12-10 审阅「生词 → 售前 HTML」链路后要求修。线上跑出的 `bank.json`（IOTCOMM、Ulike、希斯曼）都没有 `case_fields` 和竞品：`input-contract.md` 规定这几项照抄进 `config`，但 runner 交给 agent 抄，agent 漏抄；报告侧 `run_pipeline.py` 取不到竞品，IOTCOMM 的 report/case.json 只能手工补且漏了竞品。
+- `scripts/run_selection_mode.py`：新增 `merge_case_into_bank`，finalize 跑 validator 前把 `inputs/case-normalized.json` 的 `case_fields`、`competitor_selection`、`official_domains`、`locale` 机械写进 `bank.config`（同名键以品牌资料为准）。
+- `scripts/validate_after_sales_set.py`：`entity_terms` 遇到 `config.competitors` 里的 `{name, domain}` 只取 `name`，此前把整个对象转成字符串当品牌名，竞品名没被排除出语种检查。
+- `references/online-runner.md` 第 1 步补一句：这四项 finalize 会补。
+- 回归：`check_skill_terms`、`test_validate_after_sales_set.py`（57）、`evals/verify_workflow.py`（53/53）、`e2e_input_contract`、`e2e_repair_loop`、`e2e_review_loop`、`e2e_bundle`、`e2e_precollect` 全通过（在副本里跑）；IOTCOMM 工作目录副本真跑 finalize：四项并进 `config`，validator 0 错，上传 CSV 与原产物逐字节一致。
+- 报告侧配套改动（`run_pipeline.py` 兜底认三种竞品写法等）记在 `docs/exec-plans/active/presales-chain-audit-20261210.md`。
+
+## 3.26.1（2026-12-04）品牌名用常用代表性写法，产品线不进品牌名
+
+- 触发依据：Suda 2026-12-04 要求售前诊断报告 HTML 相关 skill 统一品牌命名，附示例表（Braun / Ulike / Philips / SmoothSkin / Nood，产品线与系列名 Silk·expert、Skin i·expert、Lumea 单列）。随后两次收口：别名可以先按官网和搜索推理得出，产品线是否计入提及等采集结果出来再定；品牌名取**常用有代表性的名**，不是机械取最短（`HTC VIVE`、`BCD Travel`、`Rakuten Viki` 这类官方复合名照用）。
+- `references/input-contract.md`：`品牌` 与竞品 `名称` 改为写常用且有代表性的品牌名（`Braun`，不写 `Braun Silk·expert`）；`品牌别名` 补「别名先按官网和搜索推理补齐常见写法，产品线是否计入等结果出来再定（ThinkPad 类先配）」，并注明有些表里这一项叫「项目内辅助识别词」。
+- `references/client-facing-base.md`：竞品名称、品牌别名两条同步。
+- 同步 `geo-metrics` SKILL「品牌词表」与 `metric-scope-and-copy-contract.md`「品牌提及率」、`geo-presales-report-builder` SKILL「品牌集合与展示规则」、`render-spec.md`、`report-data-contract.md`；`build_report_data.py` 新增 `brand_name_hints()`，只对间隔号、含 Case 产品线两种确定写法打印提示，不拦截。
+- 存量词表只改 4 处：`Philips Water`→`Philips`、`APEC Water Systems`→`APEC Water`、`iQIYI International`→`iQIYI`、`COFE App`→`COFE`，旧全名保留在 `aliases`，识别结果不变。先按“取最短”改过的 58 条已按快照全部还原：`dofrobotics.com`、`ujichamatcha.com`、`lekevr.com` 这类域名说明被去掉的词属于官方常用名，不算产品线。客户级词表（iotcomm、FuninVR、Solvely、oraimo、DataOceanAI）按同一规则扫过，候选名（`CIMCON Lighting`、`HTC VIVE`、`Originality.ai`、`Winston AI`、`Getty Images`、`Lenovo Thinkplus`、`TELUS Digital` 等）都是官方常用名，不是品牌加产品线，不改。另清理 DataOceanAI 词表里 `AI Data For Sale`（AI 训练数据 vendor 目录站，只出现在引用署名、正文 0 次），移入 `stopwords`，并把 `aidataforsale.com` 登记进共享域名缓存为 `media_review`；`The Agentic Data Company` 有自家数据集页，是真实供应商，保留；Solvely 的 `AI Checker Pro`、`AI and Plagiarism Check` 是真实 AI 检测工具站（`aichecker.pro` 被引用 9 个页面），保留。
+- 回归：`check_skill_terms.py` 通过；`py_compile` 通过；`brand_name_hints` 试跑只报 `Braun Silk·expert`，不再报 `HTC VIVE`、`Philips Water`；8 份词表用 `core.lexicon.load_lexicon` 全部 `loaded`，品牌数不变、无重名。改前有快照。
+
+## 3.26.0（2026-12-04）调研后回扫：W69 + 购买决策清单 + 合并保护
+
+- 触发依据：Suda 2026-12-04 问「一开始出题时这些为什么不考虑」。Ulike 重跑漏了保修、安全禁忌、更年期、皮肤科推荐、肤色发色、品牌信任；原因是先出题、后补调研，调研信号只挂证据，没有回扫题。
+- `scripts/validate_after_sales_set.py` 新增 W69：`buyer_quotes` 带 `约束条件`，但没有任何题的 `constraints`、`attribute_ref` 或 `condition_basis` 命中，也没写 `not_prompt_reason` 时告警。`buyer_quotes` 新增可选字段 `not_prompt_reason`。
+- `references/selection-rules.md`：第 2 步加「调研后先列购买决策清单，再出题」「出题后回扫信号」；第 3 步加「判没有/待确认前至少查产品页和 FAQ」；第 7 步去重加「合并前写下决策维度，候选相同但维度不同不合并」。
+- `references/output-contract.md`：同步 `buyer_quotes` 字段和 W69。`SKILL.md` 版本号 3.26.0。
+- 回归：`check_skill_terms`、`test_validate_after_sales_set.py`、`evals/verify_workflow.py`。
+
+## 3.25.3（2026-12-03）统一叫「题面语言」
+
+- 触发依据：Suda 2026-12-03 问「市场语言是什么意思」，随后定为统一叫法。
+- 「市场语言」指品牌方在品牌资料里选的那门题面语言（`collection_config.language`），不是市场母语。`output-contract.md`、`review-rubric.md`、`online-runner.md`、`selection-rules.md`、`run_selection_mode.py` 的 `local_query` 说明全部改为「题面语言」；`selection-rules.md` 第 2 步补一句不一定是市场母语、不翻译英文句式。`input-contract.md` 原本就叫题面语言，未改。
+- `scripts/check_skill_terms.py`：把「市场语言」列为退役说法（strict），以后再用会被扫描拦下。
+- 回归：`check_skill_terms` 通过（含反查：故意写回旧词能被拦）。改前有快照。
+
+
+
+- 触发依据：Suda 2026-12-03 贴来 Aleyda「AI Search Prompt Library」整理稿，要求参考行业与意图类型的搭配。原文已对本地译文核对（`references/aleydasolis.com/ai-search-prompt-library.zh.md`，原文更新 2026-06-17）：第 3 步按商业模式和站点类型、第 10 步按垂直行业和买方不确定性、第 15 步按目标平衡品牌词 / 非品牌词 / 竞品词，均属实；第 10 步的行业表给的是「要捕捉的买方不确定性」，不直接给意图类型，整理稿里的行业 × 意图评级是二手推导。
+- `references/type-branches.md`：在「什么时候开行」后加「按行业先看买方要先解决哪种不确定性」：11 行行业表（不确定性 + 证据先去哪找）、电商平台与独立站分开、「在哪买」按有没有点名分发现题与交易题。开行仍按原证据条件判，行业只决定调研先找什么；标为假设级，用该类客户买家信号核实。
+- 同处记录 `shared/scripts/prompt_gates.requests_candidates` 实测：「What's the best …」（缩写）与「What dash cams are best …」判成不是候选题（W12），「What is the best …」「Which … is best」通过。规则未改。
+- 未改：交易题的统计口径（canonical-intent-mapping 里读准确性、不计提及率）与是否放开交易题，等 Suda 定。
+- 改前有快照。
+
 ## 3.25.1（2026-12-01）修三个 e2e 的 `_example` 位置；删掉 net.py 的 g2 子命令
 
 - 触发依据：Suda 2026-12-01「修这三个测试」；g2 子命令回不回退交我判断。

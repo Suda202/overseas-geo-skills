@@ -479,6 +479,18 @@ class ScopeGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("condition outside the cited evidence", result.stdout)
 
+    def test_signal_without_carrier_prompt_warns_w69(self) -> None:
+        """W69: a 需求信号 with a 约束条件 but no Prompt carrying it is a coverage gap."""
+        data = scoped_bank([("Which dash cams under $200 are worth buying?", "Price", ["200 美元以内"], ["Q01"])])
+        data["config"]["buyer_quotes"] = [QUOTES[0]]  # Q01 停车持续录像, no Prompt carries it
+        result = validate(data)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("[W69]", result.stdout)
+        self.assertIn("停车持续录像", result.stdout)
+        # 写明不出题的原因后不再报
+        data["config"]["buyer_quotes"][0]["not_prompt_reason"] = "测试：这个条件本期不出发现题"
+        self.assertNotIn("[W69]", validate(data).stdout)
+
     def test_scenery_variant_of_one_decision_is_a_repeat(self) -> None:  # F13, F15, F12
         result = validate(scoped_bank([
             ("Which dash cams keep recording while the car is parked?", "Parking mode", [], ["Q01"]),

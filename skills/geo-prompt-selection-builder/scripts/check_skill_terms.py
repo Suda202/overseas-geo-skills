@@ -275,6 +275,8 @@ RETIRED = [
      "采集程序和采集检查都在 geo-monitoring：scripts/collect_answers.py、scripts/audit_crawl_integrity.py、references/crawl-integrity.md（3.14.4）", "strict"),
     (r"只降题、不降行|低档和本期不出的行不进主题",
      "提示词优先级只降题；我方补充的行可整行降为低；从低档补了题的行随题进主题（3.13.0）", "strict"),
+    # 3.25.2：同一个概念统一叫「题面语言」，真源是 collection_config.language
+    (r"市场语言", "题面语言（`collection_config.language`，品牌方在品牌资料里选的那一种，3.25.2）", "strict"),
 ]
 HISTORY = re.compile(
     r"retired|retiring|退役|取消|superseding|superseded|replac|renamed|改名|简化|formerly|former|"

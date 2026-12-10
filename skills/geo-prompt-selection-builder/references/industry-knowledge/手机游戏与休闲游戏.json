@@ -1,0 +1,746 @@
+{
+ "schema": 6,
+ "industry": "手机游戏与休闲游戏",
+ "items": {
+  "constraints": {
+   "boss鱼": {
+    "label": "Boss 鱼",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "Boss 鱼"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "Boss 鱼": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "不涉真钱": {
+    "label": "不涉及真钱",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "不涉及真钱"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "不涉及真钱": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "不用肝": {
+    "label": "不用肝",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "不用肝"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "不用肝": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "免费可玩": {
+    "label": "免费可玩",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "免费可玩"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "免费可玩": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "地图场景": {
+    "label": "地图场景",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "地图场景"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "地图场景": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "安卓可用": {
+    "label": "安卓可用",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "安卓可用"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "安卓可用": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "新加坡可用": {
+    "label": "新加坡可用",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "新加坡可用"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "新加坡可用": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "无付费墙": {
+    "label": "无付费墙",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "无付费墙"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "无付费墙": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "每日免费奖励": {
+    "label": "每日免费奖励",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "每日免费奖励"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "每日免费奖励": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "炮台可调": {
+    "label": "炮台可调",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "炮台可调"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "炮台可调": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "炮灵特殊子弹": {
+    "label": "炮灵与特殊子弹",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "炮灵与特殊子弹"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "炮灵与特殊子弹": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "画面表现": {
+    "label": "画面表现",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "画面表现"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "画面表现": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "短局模式": {
+    "label": "短局模式",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "短局模式"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "短局模式": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "英文界面": {
+    "label": "英文界面",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "英文界面"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "英文界面": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "街机还原度": {
+    "label": "街机还原度",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "街机还原度"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "街机还原度": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "金币够用": {
+    "label": "金币够用",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "金币够用"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "金币够用": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "长期进度": {
+    "label": "长期进度",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "长期进度"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "长期进度": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "面向成人": {
+    "label": "面向成人",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "面向成人"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "面向成人": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "鱼种数量": {
+    "label": "鱼种数量",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "鱼种数量"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "鱼种数量": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   }
+  },
+  "audiences": {
+   "安卓休闲手游玩家": {
+    "label": "安卓休闲手游玩家",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "安卓休闲手游玩家"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "安卓休闲手游玩家": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "担心涉赌的成年玩家": {
+    "label": "担心涉赌的成年玩家",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "担心涉赌的成年玩家"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "担心涉赌的成年玩家": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "街机捕鱼机老玩家": {
+    "label": "街机捕鱼机老玩家",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "街机捕鱼机老玩家"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "街机捕鱼机老玩家": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "被内购劝退的老玩家": {
+    "label": "被内购劝退的老玩家",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "被内购劝退的老玩家"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "被内购劝退的老玩家": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   }
+  },
+  "scenes": {
+   "在应用商店找正版安全的下载": {
+    "label": "在应用商店找正版、安全的下载",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "在应用商店找正版、安全的下载"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "在应用商店找正版、安全的下载": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "在新加坡商店能下载不用换区": {
+    "label": "在新加坡商店能下载、不用换区",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "在新加坡商店能下载、不用换区"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "在新加坡商店能下载、不用换区": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "想找一款能免费一直玩下去的休闲游戏": {
+    "label": "想找一款能免费一直玩下去的休闲游戏",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "想找一款能免费一直玩下去的休闲游戏"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "想找一款能免费一直玩下去的休闲游戏": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "想找内容够多能长期玩下去的免费游戏": {
+    "label": "想找内容够多、能长期玩下去的免费游戏",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "想找内容够多、能长期玩下去的免费游戏"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "想找内容够多、能长期玩下去的免费游戏": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "想找手机版还原线下街机捕鱼机的玩法": {
+    "label": "想找手机版还原线下街机捕鱼机的玩法",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "想找手机版还原线下街机捕鱼机的玩法"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "想找手机版还原线下街机捕鱼机的玩法": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "想找玩法丰富画面好的打鱼游戏": {
+    "label": "想找玩法丰富、画面好的打鱼游戏",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "想找玩法丰富、画面好的打鱼游戏"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "想找玩法丰富、画面好的打鱼游戏": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "想找英文界面的游戏": {
+    "label": "想找英文界面的游戏",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "想找英文界面的游戏"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "想找英文界面的游戏": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "想确认是纯娱乐不涉真钱": {
+    "label": "想确认是纯娱乐、不涉及真钱",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "想确认是纯娱乐、不涉及真钱"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "想确认是纯娱乐、不涉及真钱": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "玩过别的捕鱼类游戏被内购劝退想换一款": {
+    "label": "玩过别的捕鱼类游戏，被内购劝退想换一款",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "玩过别的捕鱼类游戏，被内购劝退想换一款"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "玩过别的捕鱼类游戏，被内购劝退想换一款": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "通勤或排队时玩几分钟": {
+    "label": "通勤或排队时玩几分钟",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "通勤或排队时玩几分钟"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "通勤或排队时玩几分钟": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   }
+  },
+  "topics": {
+   "免费街机捕鱼手游": {
+    "label": "免费街机捕鱼手游",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "免费街机捕鱼手游"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "免费街机捕鱼手游": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "街机捕鱼机玩法的手机版": {
+    "label": "街机捕鱼机玩法的手机版",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "街机捕鱼机玩法的手机版"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "街机捕鱼机玩法的手机版": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   }
+  },
+  "category_terms": {
+   "arcadefishing": {
+    "label": "arcade fishing",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "arcade fishing"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "arcade fishing": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "arcadefishinggame": {
+    "label": "arcade fishing game",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "arcade fishing game"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "arcade fishing game": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "fishhunter": {
+    "label": "fish hunter",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "fish hunter"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "fish hunter": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "fishshootinggame": {
+    "label": "fish shooting game",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "fish shooting game"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "fish shooting game": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   },
+   "fishtablegame": {
+    "label": "fish table game",
+    "by": {
+     "9a9927f59f47|SINGAPORE": "fish table game"
+    },
+    "clients": [
+     "9a9927f59f47"
+    ],
+    "names": {
+     "fish table game": 1
+    },
+    "markets": [
+     "SINGAPORE"
+    ],
+    "categories": [
+     "arcade fishing game"
+    ]
+   }
+  }
+ },
+ "channels": {},
+ "clients": {
+  "9a9927f59f47|SINGAPORE": {
+   "who": "9a9927f59f47",
+   "market": "SINGAPORE",
+   "category": "arcade fishing game",
+   "updated": "2026-12-04"
+  }
+ },
+ "updated": "2026-12-04"
+}

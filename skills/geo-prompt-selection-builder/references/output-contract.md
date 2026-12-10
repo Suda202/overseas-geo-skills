@@ -39,7 +39,7 @@
 | `slices` | 矩阵行 `{slice_id, topic_id, product_line, market, audience, scene, prompt_type, attributes, priority, priority_basis}`。`scene` 存使用场景；单市场可省 `market`；`prompt_type` 是这一行唯一的意图类型，英文键 Discovery / Information / Evaluation / Competitor / Alternatives / Trust / Transactional / Support；`priority` 是业务优先级，发现行和已开放目标对应类型的行写。本期不出题的行也写，不带 `topic_id`：没开放的类型不写 `priority`、依据写在 `priority_basis`；低档发现行在 `priority_basis` 末尾写「本期不出：……」 |
 | `attribute_plan` | 约束条件表 `{attribute, product_line, brand_status, brand_status_basis, vs_competitors, vs_competitors_basis, no_carrier_reason}`：矩阵行或题挂了约束条件就必须有（门禁 67）。`attribute` 是三张表「约束条件」的选项名；`product_line` 选填，品牌只在部分产品线有这项条件时按产品线各写一条，只管那条产品线的题；`brand_status` 有 / 没有 / 待确认，必填（判法见 selection-rules.md 第 3 步），`brand_status_basis` 是出处或查过哪里（只在 JSON，不进对客表；三种取值都必填）；`vs_competitors` 明显优势 / 明显劣势 / 持平 / 未知，不是未知的必须写 `vs_competitors_basis`（公开数字、对哪几家）。不用旧键 `relative_competitor`（旧结构会被拒收） |
 | `tag_dimensions` | 跨主题切片标签 `{dimension, basis, values}`：`dimension` 为目标客户 / 使用场景 / 属性（或约束条件）/ 自定义；属性维度和自定义必须列 `values`。不需要就写 `[]`（selection-rules.md → 6「切片标签」） |
-| `buyer_quotes` | 需求信号 `{输入编号, 来源类型, 原话, 目标客户, 约束条件, 出处}`：来源类型取 client-facing-base.md → 需求信号的选项（线上 runner 按它查每类采到的信号有没有登记），出处写完整网址或「文件名＋位置」；约束那一列键名就是 `约束条件`（也认 `constraint`、旧键 `约束`），W36 按它核对题面条件。线上必填；不填时 W36、W37 跳过并告警一次 |
+| `buyer_quotes` | 需求信号 `{输入编号, 来源类型, 原话, 目标客户, 约束条件, 出处}`：来源类型取 client-facing-base.md → 需求信号的选项（线上 runner 按它查每类采到的信号有没有登记），出处写完整网址或「文件名＋位置」；约束那一列键名就是 `约束条件`（也认 `constraint`、旧键 `约束`），W36 按它核对题面条件。线上必填；不填时 W36、W37 跳过并告警一次。可选 `not_prompt_reason`：这条信号的约束条件确定不出题时写原因（结构性缺口、信息/评价型问题、产品没有该能力），W69 据此不再报缺口 |
 | `base_conditions` | 品类本身的基础人群或用途（「养猫家庭」），不算条件 |
 | `category_aliases` | 品类叫法变体，只差这些词的两道题不算重复 |
 | `brand_aliases` | 品牌别名列表（照抄 `normalize_case.py` 的 `brand_aliases`），门禁 12 用它查发现题里有没有写品牌 |
@@ -51,7 +51,7 @@
 | 字段 | 内容 | 对客表 |
 |-|-|-|
 | `question_id` | 题号 | 编号 |
-| `user_question` | 题面，用市场语言写 | 提示词 |
+| `user_question` | 题面，用题面语言写（`collection_config.language`） | 提示词 |
 | `zh_translation` | 中文含义 | 中文含义 |
 | `topic_id` | 所属主题 | 主题 |
 | `region` | 市场 | 市场 |
@@ -126,6 +126,7 @@ python3 -I scripts/validate_after_sales_set.py BANK.json
 | W64 | 业务优先级为低的行挂了题（从低档补题属正常） |
 | W67 | 相对竞品为明显优势的约束条件没有题测，也没写 `no_carrier_reason` |
 | W67b | 约束条件的品牌情况依据、相对竞品依据为空 |
+| W69 | 需求信号带 `约束条件`，但没有任何题的 `constraints`、`attribute_ref` 或 `condition_basis` 命中，也没写 `not_prompt_reason`：调研收了信号、出题时漏了这个决策。补题，或在信号上写原因 |
 
 切片标签不合格的值、没登记的手写标签不在 validator 里提示，`export_upload_csv.py` 导出时逐个打印没出的值和原因。
 

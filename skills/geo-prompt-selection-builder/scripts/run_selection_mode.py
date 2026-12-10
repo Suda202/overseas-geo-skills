@@ -254,7 +254,7 @@ plan.json 的格式（除 industry、industry_basis 外都可省略）：
   "industry": "industries 里的一个键，或「其他」",
   "industry_basis": "一两句：品牌卖什么、卖给谁，引官网原文并带网址",
   "category_en": "买家搜这类产品用的英文品类词，2–4 个词，例如 cloud gpu rental",
-  "local_query": "市场语言的品类词，非英语市场才填",
+  "local_query": "题面语言的品类词，题面语言不是英语时才填",
   "skip": {{"google-play / app-store / google-maps / 写了 scope 的站": "为什么不采"}},
   "add": {{"渠道名": "为什么要加"}},
   "add_sites": {{"域名": {{"category": "评价 或 社区", "why": "为什么要看这个站"}}}},
@@ -557,6 +557,39 @@ def _tail(text: str, lines: int = 60) -> str:
     return "\n".join(text.strip().splitlines()[-lines:])
 
 
+# input-contract.md「归一化结果」：这几项照抄进 bank.config，不交给 agent 判断（3.27.0）。
+# 线上 agent 常常漏抄，报告侧 run_pipeline 读 config.case_fields 取竞品和第二官网，漏了报告就没有配置竞品。
+CASE_COPY_KEYS = ("case_fields", "competitor_selection", "official_domains", "locale")
+
+
+def merge_case_into_bank(ws: Path, bank: Path, result: dict) -> None:
+    """把 inputs/case-normalized.json 的品牌资料字段机械写进 out/bank.json 的 config。
+
+    agent 已写的同名键以品牌资料为准覆盖（品牌资料是品牌方填的，选词不改）；
+    品牌资料没有的键不动。读不了文件时记 warning，不拦交付，由 validator 照常检查题库。
+    """
+    source = ws / "inputs/case-normalized.json"
+    try:
+        normalized = json.loads(source.read_text(encoding="utf-8")).get("normalized") or {}
+        data = json.loads(bank.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, AttributeError) as exc:
+        result["warnings"].append(f"[case] 品牌资料没并进题库：{exc}")
+        return
+    config = data.get("config")
+    if not isinstance(config, dict):
+        return  # 结构错交给 validator 报
+    changed = []
+    for key in CASE_COPY_KEYS:
+        value = normalized.get(key)
+        if value in (None, "", [], {}) or config.get(key) == value:
+            continue
+        config[key] = value
+        changed.append(key)
+    if changed:
+        bank.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"[case] 品牌资料字段并进题库 config：{', '.join(changed)}", file=sys.stderr)
+
+
 def finalize(ws: Path, agent_record: dict | None = None, repair_rounds: int | None = None,
              precollect_final: bool = False) -> int:
     """precollect_final=True 表示没有返修轮可用了（最后一轮返修、关闭返修、审核环里）：登记检查缺的只记 warning。"""
@@ -579,6 +612,7 @@ def finalize(ws: Path, agent_record: dict | None = None, repair_rounds: int | No
         result["errors"].append({"stage": "agent", "message": "agent 没有写出 out/bank.json"})
         write_json(ws / "out/result.json", result)
         return 1
+    merge_case_into_bank(ws, bank, result)
     tools = ws / ".agents/skills/geo-prompt-selection-builder/scripts"
     upload = ws / "out/upload"
     if upload.exists():
