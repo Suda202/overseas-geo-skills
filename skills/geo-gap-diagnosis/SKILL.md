@@ -3,19 +3,19 @@ name: geo-gap-diagnosis
 description: Use on any GEO answer collection — presales, the 3-run trial or the formal baseline — to diagnose why the brand or a target SKU underperforms and decide what to optimise — reads the collection directory into seven layers (reach, search, retrieval, citation, mention, recommendation, accuracy), labels recommendation status per answer (D-TOP / D-REC / R-LIST / Q-FIT / X-WARN / Z-GAP) and brand fact errors, checks cited third-party pages for page gaps vs answer gaps, then applies business-value / product-fit / stability gates and a first-breakpoint table to produce an optimisation-opportunity table with a decision (test / observe / research first / hold / not now / route to product), one carrier, the four action fields and a measurement contract; also rates competition difficulty (market-only: top-3 concentration × recommendation stability) and optimisation difficulty (owned site only: structural barriers first, then the brand's existing AI awareness) per Prompt and per Topic (scripts/difficulty.py) so the brand party can pick Topics. Use when asked 「竞争难度」「优化难度」「哪个主题好做」, 「为什么提及率低」「该优化什么」「优化机会诊断」「缺口诊断」「品牌在、型号不在」「SKU 推荐率低」, or to turn trial or baseline readings into work for the content team. Do not use to collect answers or check crawl integrity (geo-monitoring), to change metric calibers or brand recognition (geo-metrics), to pick or write Prompts (geo-prompt-selection-builder), for the presales diagnosis report (geo-presales-report-builder), or to write the content itself.
 metadata:
   author: Overseas GEO Project
-  version: "1.12.0"
+  version: "1.12.1"
 ---
 
 # GEO 缺口诊断
 
-拿一份已过完整性检查的采集（售前、3 次试跑或正式基线都行），产出「优化机会诊断表」。不采集、不改口径、不写内容。
+拿一份已过完整性检查的采集（售前诊断（含 3 次试跑）或正式基线都行），产出「优化机会诊断表」。不采集、不改口径、不写内容。
 
 规则只有一份：[diagnosis-rules.md](references/diagnosis-rules.md)（七层读数、三道门、第一断点、决定、度量契约、竞争难度与优化难度）。断点对应的原因和动作写法在 [gap-cause-action-table.md](references/gap-cause-action-table.md)，推荐与事实标注判据在 [recommendation-labels.md](references/recommendation-labels.md)，规则背后的研究和降级掉的说法在 [evidence-base.md](references/evidence-base.md)，产物字段在 [output-contract.md](references/output-contract.md)。
 
 ## 什么时候能用
 
 - 竞争难度与优化难度（第 7 步）回答少也照判（不到 7 条标预判），售前每题 1 次也能跑。
-- 售前、3 次试跑、正式基线都能用，采集要先过 `geo-monitoring/scripts/audit_crawl_integrity.py`。次数少时区间宽，门 0、门 3 会把差距不明显的题判成「观察」，正式基线后再判。
+- 售前诊断（3 次试跑就是售前诊断）、正式基线都能用；售前报告流水线统计完会自动跑第 1、7 步和素材包（report-builder `run_pipeline.py` 阶段 2d）。采集要先过 `geo-monitoring/scripts/audit_crawl_integrity.py`。次数少时区间宽，门 0、门 3 会把差距不明显的题判成「观察」，正式基线后再判。
 - 品牌词表要标 `same_category`：领先竞品只在同类品牌里找。开放品牌没写的按非同类处理，诊断前补齐（可另存一份诊断用副本，不改原词表）。
 
 ## 流程

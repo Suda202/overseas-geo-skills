@@ -162,7 +162,8 @@
   function renderMasthead() {
     // 报告类型与标题来自 Case（2026-11-20 售前报告与售后基线报告合并为一套渲染）
     var kind = META.report_kind || "售前诊断";
-    var eyebrows = { "售前诊断": "GEO Presales Diagnosis", "正式基线": "GEO Baseline", "试跑": "GEO Trial Run" };
+    if (kind === "试跑" || kind === "售前") kind = "售前诊断";  // 旧叫法（2026-12-10 Suda）
+    var eyebrows = { "售前诊断": "GEO Presales Diagnosis", "正式基线": "GEO Baseline" };
     var subtitle = META.report_title || (kind === "售前诊断" ? "海外 AI 搜索可见度售前诊断" : "AI 搜索可见度 · " + kind);
     var el = document.getElementById("reportTitle");
     if (el) el.innerHTML = esc(META.brand || "") + "<span>" + esc(subtitle) + "</span>";

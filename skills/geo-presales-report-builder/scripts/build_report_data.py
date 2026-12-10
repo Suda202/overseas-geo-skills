@@ -381,7 +381,9 @@ def load_case(path: Path) -> dict:
         "region_labels": region_labels,
         "language_groups": language_groups,
         # 报告类型与标题（2026-11-20 售前报告与售后基线报告合并为一套渲染）：缺省为售前诊断
-        "report_kind": pick("报告类型", "report_kind") or "售前诊断",
+        # 「试跑」「售前」是售前诊断的旧叫法，统一成售前诊断（2026-12-10 Suda）
+        "report_kind": {"试跑": "售前诊断", "售前": "售前诊断"}.get(
+            (pick("报告类型", "report_kind") or "").strip(), (pick("报告类型", "report_kind") or "").strip()) or "售前诊断",
         "report_title": pick("报告标题", "report_title") or "",
     }
 

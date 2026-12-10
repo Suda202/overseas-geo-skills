@@ -13,7 +13,7 @@ diagnosis.json 结构（字段都是可选的）：
      "actions": [{"action", "owner", "priority", "topic", "measure"}]}
 
 用法：
-    python3 attach_diagnosis.py --report report-data.json --diagnosis diagnosis.json --out report-data.json
+    python3 attach_diagnosis.py --report report-data.json --diagnosis diagnosis.json [--difficulty <目录>] --out report-data.json
 """
 
 from __future__ import annotations
@@ -28,6 +28,8 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="把诊断与行动写入 report-data.json")
     parser.add_argument("--report", type=Path, required=True, help="report-data.json 路径")
     parser.add_argument("--diagnosis", type=Path, required=True, help="分析师写的 diagnosis.json")
+    parser.add_argument("--difficulty", type=Path,
+                        help="difficulty.py 的输出目录或 difficulty.json：报告没接难度模块时，障碍检查从这里读（不写进报告）")
     parser.add_argument("--out", type=Path, required=True, help="输出路径（可与 --report 相同）")
     return parser.parse_args(argv)
 
@@ -92,9 +94,27 @@ def topic_mentions(report: dict) -> dict:
     return counts
 
 
-def topic_barriers(report: dict) -> dict:
-    """报告接了难度（5c）时，每个主题评估过的题数和有障碍的题数：{topic: (有障碍, 评估过)}。"""
-    prompts = (report.get("difficulty") or {}).get("prompts") or {}
+def prompts_from_difficulty(report: dict, path: Path) -> dict:
+    """直接读 difficulty.json，换成报告题号 → {opt_reason}，只给障碍检查用（2026-12-10：售前报告统计完就跑难度，
+    但不一定出难度模块）。题号对法与 attach_difficulty 相同：先对题号，再对题面。"""
+    import attach_difficulty as ad
+    src = path / "difficulty.json" if path.is_dir() else path
+    diff = json.loads(src.read_text(encoding="utf-8"))
+    questions = (report.get("meta") or {}).get("questions") or []
+    by_text = {ad.norm(q.get("en")): q for q in questions}
+    by_id = {str(q.get("question_id")): q for q in questions if q.get("question_id")}
+    out = {}
+    for p in diff.get("prompts") or []:
+        q = by_id.get(str(p["question_id"])) or by_text.get(ad.norm(p.get("question")))
+        if q and p.get("n") and p.get("优化难度") in ad.LEVELS:
+            out[str(q["qid"])] = {"opt_reason": ad.opt_reason((p.get("detail") or {}).get("opt_code") or "", p.get("detail") or {}, "")[0]}
+    return out
+
+
+def topic_barriers(report: dict, prompts: dict | None = None) -> dict:
+    """每个主题评估过的题数和有障碍的题数：{topic: (有障碍, 评估过)}。
+    难度取报告里接入的（5c）；没接时用 --difficulty 读进来的。"""
+    prompts = (report.get("difficulty") or {}).get("prompts") or prompts or {}
     topic_of = {str(q.get("qid")): q.get("topic") or "" for q in (report.get("meta") or {}).get("questions") or []}
     out: dict = {}
     for qid, entry in prompts.items():
@@ -129,7 +149,7 @@ def iter_texts(diagnosis: dict):
             yield f"行动清单第 {i} 条 {field}", str(row.get(field) or "")
 
 
-def check_claims(report: dict, diagnosis: dict) -> None:
+def check_claims(report: dict, diagnosis: dict, extra_prompts: dict | None = None) -> None:
     """非阻断自检：否定断言、与读数矛盾的「没出现」、AI 没说话的冲突、主题名对不上。"""
     known = [t for t in ((report.get("meta") or {}).get("topics") or [])]
     for t in diagnosis.get("topics") or []:
@@ -153,7 +173,7 @@ def check_claims(report: dict, diagnosis: dict) -> None:
                 print(f"警告：主题「{t.get('topic')}」{scope}有 {n} 条提到目标品牌，{field} 却写「{m.group(0)}」，"
                       "回到素材包「本品被提及的回答」核对")
 
-    barriers = topic_barriers(report)
+    barriers = topic_barriers(report, extra_prompts)
     for t in diagnosis.get("topics") or []:
         barrier, total = barriers.get(t.get("topic"), (0, 0))
         effect = basis_line(t, "只改官网的效果")
@@ -182,7 +202,8 @@ def main() -> int:
     report["diagnosis"] = diagnosis
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     check_missing_pages(diagnosis)
-    check_claims(report, diagnosis)
+    extra = prompts_from_difficulty(report, args.difficulty) if args.difficulty else None
+    check_claims(report, diagnosis, extra)
     topics = len((diagnosis.get("topics") or [])) if isinstance(diagnosis, dict) else 0
     conflicts = len((diagnosis.get("conflicts") or [])) if isinstance(diagnosis, dict) else 0
     pages = len((diagnosis.get("missing_pages") or [])) if isinstance(diagnosis, dict) else 0

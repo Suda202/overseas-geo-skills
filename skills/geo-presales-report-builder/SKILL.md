@@ -3,7 +3,7 @@ name: geo-presales-report-builder
 description: This skill should be used when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility, shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Do not use it to define metric calibers or to write report conclusions by hand.
 metadata:
   author: Overseas GEO Project
-  version: "2.20.0"
+  version: "2.22.0"
 ---
 
 # 海外 GEO 售前诊断报告生成
@@ -16,7 +16,7 @@ metadata:
 
 不负责：采集和采集数据的可信度校验（走 `geo-monitoring`，本 skill 的前置步骤）、情感判读的规则（走 `geo-metrics`）。
 
-**所有报告用同一个模板。** 售前诊断报告和售后基线报告（试跑、正式基线）是同一套渲染，只差 Case 里的「报告类型」「报告标题」和每题次数。基线报告的输入准备与流程见 [baseline-report.md](references/baseline-report.md)。
+**所有报告用同一个模板。** 售前诊断报告（3 次试跑就是售前诊断，不另设类型）和售后正式基线报告是同一套渲染，只差 Case 里的「报告类型」「报告标题」和每题次数。基线报告的输入准备与流程见 [baseline-report.md](references/baseline-report.md)。
 
 - 模板文件：`assets/report.js`、`assets/report-engine.js`、`assets/report-extra.css` 与 `scripts/render_report.py`。样板是 Botslab G980H 的售前报告预览（项目内评测数据目录）。不为某个客户另做一版模板。
 - 模块顺序：数据筛选 → 核心洞察 → 可见度 → 购物商品卡 → 引用 → 情感 → 附录 问题明细。没有商品卡或情感数据时，对应模块和散在各处的数据一起不出，后面的模块顺延编号（规则见 render-spec「模块显隐」）。
@@ -25,8 +25,9 @@ metadata:
 
 - **购物商品卡**：默认不出。要出传 `--shopping-cards 开`，且本次采集至少有一张带目录的商品卡。
 - **基线报告**：默认不出购物商品卡、情感、竞争与优化难度、诊断与行动四块；要出，在 config 的 `extra_modules` 里写明。要出诊断，`extra_modules` 写 `diagnosis`。
+- **诊断素材**：数据统计（阶段 2）完，流水线自动跑读数、只改官网的障碍、竞争与优化难度和素材包，写到 `<out-dir>/diagnosis-prep/`（阶段 2d）；售前诊断报告总是跑，正式基线写了 `extra_modules: diagnosis` 才跑。
 - **竞争与优化难度**：给了 `--difficulty`（geo-gap-diagnosis `difficulty.py` 的输出）时多出这个模块。`scripts/attach_difficulty.py` 只把档位写成品牌方看得懂的话，不重新判（render-spec「竞争与优化难度」）。
-- **诊断与行动**：售前诊断报告必带诊断。`--diagnosis` 是分析师按 geo-gap-diagnosis 的 diagnosis-writing.md 写的 `diagnosis.json`，缺了流水线在阶段 5d 暂停；确实不出加 `--allow-missing-diagnosis "<理由>"`。有诊断时出「诊断与行动」模块，四个模块末尾各加一张「诊断」卡，作为该模块唯一的结论，模板里没有别的结论卡。
+- **诊断与行动**：售前诊断报告必带诊断。`--diagnosis` 是分析师按 geo-gap-diagnosis 的 diagnosis-writing.md 写的 `diagnosis.json`，缺了流水线在阶段 5d 暂停，并给出 2d 素材包的位置；确实不出加 `--allow-missing-diagnosis "<理由>"`。有诊断时出「诊断与行动」模块，四个模块末尾各加一张「诊断」卡，作为该模块唯一的结论，模板里没有别的结论卡。
 
 ## 开始前读取
 

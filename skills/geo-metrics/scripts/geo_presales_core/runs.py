@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -250,6 +251,8 @@ class Resolver:
         if row and row.get("query"):
             qid, code = self.by_query(row["query"], region)
             return (qid, "csv_query", None) if qid else (None, None, code)
-        if stem in self.by_id and self.region_ok(self.by_id[stem], region):
-            return stem, "filename", None
+        # 多轮采集的文件名是 0001-r02.json：去掉 -rNN 再对题号（AIO 不回传题面，Ulike 2026-12-10 全部归不上）
+        for key in (stem, re.sub(r"-r\d+$", "", stem, flags=re.I)):
+            if key in self.by_id and self.region_ok(self.by_id[key], region):
+                return key, "filename", None
         return None, None, "NO_PROMPT_NO_CSV"

@@ -1,6 +1,6 @@
 # 报告「诊断与行动」怎么写
 
-对象：售前诊断报告、试跑或正式基线报告里的「诊断与行动」模块和四张「诊断」卡（report-builder render-spec「诊断与行动」）。分析师基于素材写 `diagnosis.json`，再用 `attach_diagnosis.py` 接进报告。售前诊断报告必写（缺了流水线停在阶段 5d），售后基线按 config 的 `extra_modules` 决定要不要出。报告没有模板结论卡（2026-11-27 删），这四张卡就是结论层。
+对象：售前诊断报告（3 次试跑就是售前诊断）或正式基线报告里的「诊断与行动」模块和四张「诊断」卡（report-builder render-spec「诊断与行动」）。分析师基于素材写 `diagnosis.json`，再用 `attach_diagnosis.py` 接进报告。售前诊断报告必写：数据统计完流水线自动备好素材包（阶段 2d，`<out-dir>/diagnosis-prep/materials/materials.md`），缺 diagnosis.json 时停在阶段 5d，售后基线按 config 的 `extra_modules` 决定要不要出。报告没有模板结论卡（2026-11-27 删），这四张卡就是结论层。
 
 ## 先准备素材
 

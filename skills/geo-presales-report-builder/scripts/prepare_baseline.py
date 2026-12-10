@@ -204,6 +204,8 @@ def pipeline_cmd(cfg: dict, platforms: list) -> list:
         cmd += ["--allow-lexicon-gaps", str(cfg["allow_lexicon_gaps"])]
     if "difficulty" in extra and (out / "difficulty" / "difficulty.json").exists():
         cmd += ["--difficulty", out / "difficulty"]
+    if "diagnosis" in extra:  # 统计完就备诊断素材（run_pipeline 阶段 2d）
+        cmd += ["--diagnosis-prep"]
     if "diagnosis" in extra and cfg.get("diagnosis") and Path(cfg["diagnosis"]).exists():
         cmd += ["--diagnosis", cfg["diagnosis"]]
     return [str(c) for c in cmd]

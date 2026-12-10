@@ -20,8 +20,10 @@
 商品卡默认不出:未传 --shopping-cards 开时,不出购物商品卡模块、核心洞察的商品卡提及率和回答详情里的
 商品卡;本次采集一张带目录的商品卡都没有时,写了开也不出(见 render-spec「模块显隐」)。
 翻译环节按 translation-batches 目录是否就绪自动接入,缺席不阻塞主链。
-售前诊断报告必须带 --diagnosis:缺了停在阶段 5d,按 geo-gap-diagnosis 的写法补 diagnosis.json;
-售后基线要出「诊断与行动」时在 config 的 extra_modules 写 diagnosis。
+数据统计(阶段 2)完就备诊断素材(阶段 2d):读数 → 只改官网的障碍 → 竞争与优化难度 → 素材包,
+都在 <out-dir>/diagnosis-prep/;售前诊断报告缺 --diagnosis 时停在阶段 5d,按素材包写 diagnosis.json。
+「试跑」和「售前诊断」是同一种报告(2026-12-10 Suda),Case 写试跑按售前诊断处理。
+售后基线要出「诊断与行动」时在 config 的 extra_modules 写 diagnosis(prepare_baseline 会传 --diagnosis-prep)。
 """
 
 from __future__ import annotations
@@ -38,6 +40,15 @@ MONITORING = SKILLS / "geo-monitoring" / "scripts"
 CRAWL_INTEGRITY = MONITORING / "audit_crawl_integrity.py"
 COLLECTOR = MONITORING / "collect_answers.py"
 JUDGE = SKILLS / "geo-metrics" / "scripts" / "sentiment_sentences.py"
+GAP = SKILLS / "geo-gap-diagnosis" / "scripts"
+
+# 「试跑」「售前」是售前诊断的旧叫法（2026-12-10 Suda：售前诊断和试跑是一个东西）
+KIND_ALIASES = {"试跑": "售前诊断", "售前": "售前诊断"}
+# 题库意图 → 难度与障碍脚本认的提示词类型（changeability_domains 按首字母大写的英文名判点名题）
+PROMPT_TYPE = {"discovery": "Discovery", "alternatives": "Alternatives", "information": "Information",
+               "sentiment": "Evaluation", "competitor": "Competitor", "validation": "Trust", "trust": "Trust",
+               "accuracy": "Trust", "transactional": "Transactional", "support": "Support",
+               "market_perception": "Information"}
 
 
 class Pause(Exception):
@@ -377,11 +388,91 @@ def stage_translations(args, out: Path) -> None:
 
 
 def case_report_kind(case: Path) -> str:
-    """Case 里的「报告类型」；缺省按售前诊断。"""
+    """Case 里的「报告类型」；缺省按售前诊断，写「试跑」也按售前诊断。"""
     try:
-        return json.loads(case.read_text(encoding="utf-8")).get("报告类型") or "售前诊断"
+        kind = json.loads(case.read_text(encoding="utf-8")).get("报告类型") or "售前诊断"
     except (OSError, ValueError, AttributeError):
-        return "售前诊断"
+        kind = "售前诊断"
+    return KIND_ALIASES.get(str(kind).strip(), str(kind).strip())
+
+
+def prep_bank(args, out: Path) -> tuple[Path, dict]:
+    """按 report-data.json 拼一份诊断用题库：题号与采集文件名同一取法（id 列，空时按行序），
+    主题用报告里的主题名，品牌、官网、竞品取报告 meta（Case + 词表合并后的结果）。"""
+    import csv
+    import build_report_data as brd
+    meta = json.loads((out / "report-data.json").read_text(encoding="utf-8"))["meta"]
+    topic_of = {int(q["qid"]): q.get("topic") or "" for q in meta.get("questions") or [] if q.get("qid")}
+    with args.questions.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    questions = []
+    for i, r in enumerate(rows, 1):
+        code = str(r.get("diagnosis_intent") or "").strip().casefold().removeprefix("intent:").strip()
+        backend = brd.CSV_INTENT_MAP.get(code, code)
+        questions.append({"question_id": str(r.get("id") or "").strip() or f"{i:04d}",
+                          "user_question": str(r.get("query") or "").strip(),
+                          "topic": topic_of.get(i) or str(r.get("topic") or "").strip(),
+                          "prompt_type": PROMPT_TYPE.get(backend, backend.title()),
+                          "region": str(r.get("region") or "").strip()})
+    objects = meta.get("objects") or []
+    target = next((o for o in objects if o.get("role") == "target"), {})
+    config = {"brand_name": meta.get("brand") or target.get("name") or "",
+              "official_domain": meta.get("official_domain") or "",
+              "official_domains": target.get("domains") or [],
+              "aliases": [a for a in target.get("aliases") or [] if a != target.get("name")],
+              "competitors": [{"name": o["name"], "domain": (o.get("domains") or [""])[0]}
+                              for o in objects if o.get("role") == "competitor"],
+              "topics": [{"topic": t} for t in meta.get("topics") or []]}
+    bank = out / "diagnosis-prep" / "bank.json"
+    bank.parent.mkdir(parents=True, exist_ok=True)
+    bank.write_text(json.dumps({"config": config, "questions": questions}, ensure_ascii=False, indent=1),
+                    encoding="utf-8")
+    return bank, target
+
+
+def stage_diagnosis_prep(args, out: Path) -> None:
+    """阶段 2d：统计完就备诊断素材（2026-12-10 Suda「数据统计完就出诊断」）。
+    读数、障碍、难度、素材包都是确定性脚本，判法归 geo-gap-diagnosis / geo-monitoring；
+    diagnosis.json 本身要查一手来源，仍由分析师按素材包写（阶段 5d）。"""
+    kind = case_report_kind(args.case)
+    if kind != "售前诊断" and not args.diagnosis_prep:
+        print(f"○ [2d 诊断素材] {kind}报告不出诊断,跳过(要出时加 --diagnosis-prep)")
+        return
+    prep = out / "diagnosis-prep"
+    materials = prep / "materials" / "materials.md"
+    if materials.exists() and not args.dry_run:
+        print(f"✓ [2d 诊断素材] {materials}(重跑请先删除 {prep})")
+        return
+    if args.dry_run:
+        print(f"→ [2d 诊断素材] 读数 → 障碍 → 难度 → 素材包,写到 {prep}/")
+        return
+    bank, target = prep_bank(args, out)
+    official = [f"--official={d}" for d in target.get("domains") or []]
+    readings, change, diff = prep / "readings", prep / "changeability", prep / "difficulty"
+    cmd = [sys.executable, GAP / "layer_readings.py", "--bank", bank, "--collect", args.collect,
+           "--lexicon", args.lexicon, "--out", readings, *official]
+    print(f"→ [2d 读数] {' '.join(str(c) for c in cmd)}")
+    rc = subprocess.run([str(c) for c in cmd], stdout=subprocess.DEVNULL).returncode
+    if rc not in (0, 1):  # 1 = 有归不上的文件，清单在 readings/issues.json，照常往下
+        raise SystemExit(f"[2d 读数] layer_readings 失败(退出码 {rc})")
+    cmd = [sys.executable, MONITORING / "changeability_domains.py", "--bank", bank, "--collect", args.collect,
+           "--lexicon", args.lexicon, "--out", change, *official]
+    meta = json.loads((out / "report-data.json").read_text(encoding="utf-8"))["meta"]
+    extra = [d for o in meta.get("objects") or [] if o.get("role") == "competitor" for d in (o.get("domains") or [])[1:]]
+    if extra:
+        cmd += ["--competitor-domain", *extra]
+    print(f"→ [2d 障碍] {' '.join(str(c) for c in cmd)}")
+    if subprocess.run([str(c) for c in cmd], stdout=subprocess.DEVNULL).returncode:
+        raise SystemExit("[2d 障碍] changeability_domains 失败")
+    run([sys.executable, GAP / "difficulty.py", "--readings", readings, "--changeability",
+         change / "changeability.csv", "--out", diff], False, "2d 难度")
+    import re
+    names = [target.get("name") or ""] + list(target.get("aliases") or [])
+    pattern = "|".join(re.escape(n) for n in dict.fromkeys(n for n in names if n))
+    run([sys.executable, GAP / "diagnosis_materials.py", "--readings", readings, "--target-pattern", pattern,
+         "--changeability", change / "changeability.csv", "--difficulty", diff,
+         "--out", prep / "materials"], False, "2d 素材包")
+    print(f"✓ [2d 诊断素材] {materials}")
 
 
 def stage_verify_render(args, out: Path) -> None:
@@ -398,15 +489,19 @@ def stage_verify_render(args, out: Path) -> None:
     kind = case_report_kind(args.case)
     if args.diagnosis:
         # 诊断与行动：分析师读报告后写成 diagnosis.json，这里只接入，内容原样渲染
+        prep_diff = out / "diagnosis-prep" / "difficulty"
+        check = ["--difficulty", prep_diff] if (prep_diff / "difficulty.json").exists() and not args.difficulty else []
         run([sys.executable, HERE / "attach_diagnosis.py", "--report", out / "report-data.json",
-             "--diagnosis", args.diagnosis, "--out", out / "report-data.json"], args.dry_run, "5d 诊断接入")
+             "--diagnosis", args.diagnosis, *check, "--out", out / "report-data.json"], args.dry_run, "5d 诊断接入")
     elif kind == "售前诊断" and not args.dry_run:
         if args.allow_missing_diagnosis:
             print(f"⚠ 售前诊断报告缺诊断，已按 --allow-missing-diagnosis 放行:{args.allow_missing_diagnosis}")
         else:
+            prep = out / "diagnosis-prep"
             raise Pause(
-                "售前诊断报告的「诊断与行动」是必选模块，缺 diagnosis.json。"
-                "按 geo-gap-diagnosis/references/diagnosis-writing.md 写好后重跑，加 --diagnosis <diagnosis.json>；"
+                f"售前诊断报告的「诊断与行动」是必选模块，缺 diagnosis.json。素材包已备好：{prep / 'materials' / 'materials.md'}"
+                f"（难度 {prep / 'difficulty'}）。按 geo-gap-diagnosis/references/diagnosis-writing.md 核对官网一手来源后"
+                "写 diagnosis.json，重跑时加 --diagnosis <diagnosis.json>；"
                 "确实不出时加 --allow-missing-diagnosis \"<理由>\"。")
     html = out / f"{args.brand_name or 'report'}-{kind}报告.html"
     run([sys.executable, HERE / "render_report.py",
@@ -437,6 +532,8 @@ def main() -> int:
                         help="geo-gap-diagnosis difficulty.py 的输出目录或 difficulty.json;给了才出「竞争与优化难度」模块")
     parser.add_argument("--diagnosis", type=Path,
                         help="分析师写的 diagnosis.json;售前诊断报告必带,给了才出「诊断与行动」模块")
+    parser.add_argument("--diagnosis-prep", action="store_true",
+                        help="非售前诊断报告(正式基线)也在统计完备诊断素材;售前诊断报告总是备")
     parser.add_argument("--allow-missing-sentiment", default="", metavar="理由",
                         help="售前诊断报告确实不出情感模块时写理由放行")
     parser.add_argument("--allow-missing-diagnosis", default="", metavar="理由",
@@ -481,6 +578,7 @@ def main() -> int:
         stage_crawl_integrity(args, args.out_dir)
         stage_lexicon(args)
         stage_build(args, args.out_dir)
+        stage_diagnosis_prep(args, args.out_dir)
         stage_sentiment(args, args.out_dir)
         stage_translations(args, args.out_dir)
         stage_verify_render(args, args.out_dir)

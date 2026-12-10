@@ -136,11 +136,14 @@ def diag_panel(title: str, table_id: str, first: bool = False) -> str:
 
 
 # 报告类型 → 英文眉标（2026-11-20 售前报告与售后基线报告合并为一套渲染，类型和标题写在 Case 里）
-KIND_EYEBROW = {"售前诊断": "GEO Presales Diagnosis", "正式基线": "GEO Baseline", "试跑": "GEO Trial Run"}
+# 「试跑」「售前」是售前诊断的旧叫法（2026-12-10 Suda），旧 report-data 照样渲染成售前诊断
+KIND_EYEBROW = {"售前诊断": "GEO Presales Diagnosis", "正式基线": "GEO Baseline"}
+KIND_ALIASES = {"试跑": "售前诊断", "售前": "售前诊断"}
 
 
 def report_kind(meta: dict) -> str:
-    return str(meta.get("report_kind") or "售前诊断")
+    kind = str(meta.get("report_kind") or "售前诊断")
+    return KIND_ALIASES.get(kind, kind)
 
 
 def build_body(meta: dict) -> str:

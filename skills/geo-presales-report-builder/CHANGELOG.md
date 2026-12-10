@@ -2,6 +2,14 @@
 
 2026-12-10 以前的条目是从 SKILL 正文里拆出来的决策记录，不是逐版发布记录。SKILL.md 只写现行规则；某条规则是谁在哪天定的、取代了什么，查这里。
 
+## 2026-12-10 试跑并进售前诊断；统计完自动备诊断素材（2.22.0，Suda）
+
+- 现行规则：报告类型只剩「售前诊断」「正式基线」两种。Case 写「试跑」「售前」按售前诊断处理（`build_report_data`、`run_pipeline`、`render_report`、`report.js` 都认），旧 report-data 渲染出来的抬头也是售前诊断。Suda：「售前诊断和试跑是一个东西，不要搞那么多概念」。
+- 现行规则：`run_pipeline.py` 在阶段 2 统计完新增阶段 2d，自动跑 `layer_readings.py` → `changeability_domains.py` → `difficulty.py` → `diagnosis_materials.py`，输出 `<out-dir>/diagnosis-prep/`；题库按 report-data 的题号和主题名现拼（`diagnosis-prep/bank.json`），品牌、官网、竞品取 meta.objects。售前诊断总是跑；正式基线 `extra_modules` 含 diagnosis 时由 `prepare_baseline.py` 传 `--diagnosis-prep`。Suda：「数据统计完就出诊断」。diagnosis.json 仍由分析师按素材包核对一手来源后写，5d 暂停信息给出素材包路径。
+- `attach_diagnosis.py` 新增 `--difficulty`：报告不出难度模块时，障碍过半检查从 difficulty.json 读；流水线 5d 自动传 2d 的难度。
+- 取代：此前 Ulike 等售前案子的读数、障碍、难度、素材包要手工逐条跑，且 Case 写「试跑」时不拦缺诊断、缺情感。
+- 不变：难度模块仍要显式 `--difficulty` 才进报告（已交付售前报告都没有这个模块）。
+
 ## 2026-12-10 引用域名榜加子域展开，应用商店页不再单列（2.21.0，Suda）
 
 - 现行规则：域名榜按可注册域名聚合，每行可展开查看该域名下的子域（每域名最多 5 个，份额分母与域名榜相同）；`play.google.com`、`apps.apple.com` 作为 `google.com`、`apple.com` 的子域出现，不再单列成域名。数据层 `sources` 新增 `subdomains`（`[host, 所属域名, 份额, 类别]`）与 `rates.subdomains`，只收非根域 host；`facts` 新增 `hosts`（全部 host 表），`answers[].c` 第 6 项为 host 下标。
