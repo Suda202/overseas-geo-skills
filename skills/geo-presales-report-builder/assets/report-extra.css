@@ -605,6 +605,9 @@ hr.answer-rule {
 .hb-src-type{grid-template-columns:96px minmax(0,1fr) 54px 54px}
 .hb-src-type .track{height:8px}
 .hb-src-domain{grid-template-columns:18px minmax(0,1fr) 72px 56px 56px}
+/* 域名表头第 2 列是「域名」，左对齐（首列是展开按钮位，2026-12-11）；子域行 hidden 要压过 .hb-src 的 grid */
+.hb-src-domain.hb-src-head span:nth-child(2){text-align:left}
+.hb-src[hidden]{display:none}
 .host-toggle{width:18px;height:18px;padding:0;border:0;background:none;color:var(--muted,#8a8f98);font-size:10px;line-height:18px;text-align:left;cursor:pointer}
 .host-toggle:hover{color:var(--fg,#1f2329)}
 .host-toggle-spacer{display:inline-block;width:18px}
