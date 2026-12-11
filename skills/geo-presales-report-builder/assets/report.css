@@ -204,7 +204,7 @@ td.self{background:var(--gold-soft);font-weight:700;color:var(--gold-deep)}
 /* ---------- 洞察卡（陶土签名元素） ---------- */
 .insight-note{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:30px;padding:24px 28px;border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:10px;background:var(--panel)}
 .insight-label{font:800 11px/1.5 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--gold-deep)}
-.insight-copy h4{margin:0;font:600 17.5px/1.5 var(--serif);letter-spacing:-.01em;color:var(--ink);text-wrap:balance}
+.insight-copy h4{margin:0;font:600 17.5px/1.5 var(--serif);letter-spacing:-.01em;color:var(--ink);text-wrap:pretty}
 .insight-copy ul{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:16px}
 .insight-copy li{font-size:14.5px;line-height:1.7;color:var(--ink-2)}
 .insight-copy p{margin:0;font-size:14.5px;line-height:1.7;color:var(--ink-2)}
