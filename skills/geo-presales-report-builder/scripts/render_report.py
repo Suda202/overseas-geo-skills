@@ -244,6 +244,8 @@ def build_body(meta: dict) -> str:
             # offers 没返回时不出这一栏：全是 0% 是采集缺口，不是品牌表现（2026-11-11 Oraimo）
             if meta.get("shopping_offers_returned", True):
                 body.append(shop_panel("官网购买链接覆盖率", "出现该品牌（SKU）商品卡的回答里，商品卡带官网购买链接的回答占比。", "shopLink"))
+            if meta.get("diagnosis_enabled"):
+                body.append(insight_note("诊断", "shoppingDiagnosis", "red", data_diag=True))
             body.append("</div>")
         elif section_id == "sources":
             body.append('<div class="section-body">')

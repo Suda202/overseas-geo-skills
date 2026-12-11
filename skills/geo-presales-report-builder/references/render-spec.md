@@ -51,7 +51,7 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
   | 商品卡 | 默认关（未传 `--shopping-cards 开`）；传了「开」但最宽切片里一张带目录的商品卡都没有也关 | 购物商品卡模块、导航「商品卡」、核心洞察的「商品卡提及率」、回答详情里的商品卡;HTML 里也不带 `details[].product_cards`、`facts.answers[].s` |
   | 情感 | `meta.sentiment_claims_status` 不是 complete;或判读完了但最宽切片里所有展示品牌都没有正负信号 | 情感模块、导航「情感」、问题明细「正向情感占比」列、抽屉品牌对比的情感列、单次回答的「品牌情感」;HTML 里也不带 `details[].sentiment`、`facts.claims`。售前诊断报告必出情感,流水线开跑前拦截缺 `--brands`/`--target` |
   | 难度 | report-data 里没有 `difficulty.topics`(没跑 `attach_difficulty.py`;售前默认不跑) | 「竞争与优化难度」模块、导航「难度」、问题明细「优化难度」列、问题详情的「难度判断」 |
-  | 诊断 | report-data 里没有 `diagnosis`(没跑 `attach_diagnosis.py`);售前诊断报告由流水线阶段 5d 拦截,不会走到这一步 | 「诊断与行动」模块、导航「诊断」、核心洞察 / 可见度 / 引用 / 情感四张「诊断」卡;模板「结论」卡已于 2026-11-27 删除(只复述看板数字),没跑诊断时这几个模块不出结论卡 |
+  | 诊断 | report-data 里没有 `diagnosis`(没跑 `attach_diagnosis.py`);售前诊断报告由流水线阶段 5d 拦截,不会走到这一步 | 「诊断与行动」模块、导航「诊断」、核心洞察 / 可见度 / 购物商品卡 / 引用 / 情感五张「诊断」卡;模板「结论」卡已于 2026-11-27 删除(只复述看板数字),没跑诊断时这几个模块不出结论卡 |
 
   两个开关互不影响:四种组合(都有 / 只缺商品卡 / 只缺情感 / 都没有)都要能出报告。
 - **平台 × 品牌矩阵只在数据只有一个平台时整块不出**(2026-11-11 Suda):判据是 `meta.platforms`,不看当前切片。数据本身只有单平台时,矩阵只有一列,与上面的提及率、声量份额、平均提及位置重复,`report.js` `renderMatrix` 把 `#platform-matrix` 面板设为不显示;用户在筛选里主动收窄到一个平台时矩阵照常显示单列,因为那是客户自己选的对比视角。购物商品卡的品牌对比 / SKU 表不受此规则影响。
@@ -88,7 +88,7 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
 分析师写的诊断,不是脚本算的。售前诊断报告必出:缺 `diagnosis.json` 时流水线停在阶段 5d(确实不出加 `--allow-missing-diagnosis "<理由>"`);售后基线按 config `extra_modules` 里的 `diagnosis` 决定。写法规则在 geo-gap-diagnosis `references/diagnosis-writing.md`,素材由它的 `scripts/diagnosis_materials.py` 整理。
 
 - **接入**:`scripts/attach_diagnosis.py --report report-data.json --diagnosis diagnosis.json --out report-data.json`(原样写进顶层 `diagnosis`);`run_pipeline.py --diagnosis`、基线 config 的 `diagnosis` 键会自动跑这一步(阶段 5d)。
-- **四张诊断卡**:核心洞察、可见度、引用、情感模块末尾各一张,读 `module_insights.<overview|competition|sources|distribution>` 的 `headline` 和 `points`(points 用 `**加粗**`；渲染层先转义再转 markdown，写 `<strong>` 会原样显示成文字)。模板自动生成的「结论」卡已删(Suda 2026-11-27:只复述看板数字,没有信息量);某个模块没写诊断就不出这张卡,该模块也就没有结论层。
+- **五张诊断卡**:核心洞察、可见度、购物商品卡、引用、情感模块末尾各一张,读 `module_insights.<overview|competition|shopping|sources|distribution>`(商品卡那张 2026-12-11 加;商品卡模块不出时这张也不出,模块出了却没写时 `attach_diagnosis.py` 给警告) 的 `headline` 和 `points`(points 用 `**加粗**`；渲染层先转义再转 markdown，写 `<strong>` 会原样显示成文字)。模板自动生成的「结论」卡已删(Suda 2026-11-27:只复述看板数字,没有信息量);某个模块没写诊断就不出这张卡,该模块也就没有结论层。
 - **「诊断与行动」模块**(情感之后、问题明细之前)三张表:
   - 主题诊断 `topics[]`(按分析师给的顺序排,先做的在前):主题 / 优化优先级(`opt_priority` 高中低,没有时退回 `priority`)/ 差在哪 `gap` / 做什么 `next`。优化优先级由分析师综合需求、AI 认知差距、优化难度判;页面只显示档位,鼠标悬停(或键盘聚焦)在档位标签上弹出理由 `opt_priority_basis`(三行:需求 / AI 认知差距 / 只改官网的效果,用 `\n` 分隔,对客说法,不出「可改变性」等内部用语);`awareness_gap` 留在数据里不显示(Suda 2026-11-24;`changeability` 2026-12-10 起不再写,旧数据里有也不显示)。悬停浮层与指标 i 提示共用 `bindTips`,任何带 `has-tip` 和 `data-tip` 的元素都能用。
   - AI 说错或说不清的品牌事实 `conflicts[]`:事项 `item` / AI 怎么说 `ai_says` / 官网怎么写 `site_says` / 影响 `impact` / 怎么改 `fix`。只放有影响的几条。

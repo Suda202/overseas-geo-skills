@@ -15,6 +15,9 @@
     --difficulty       可选，difficulty.py 的输出目录或 difficulty.json：主题的优化难度、竞争难度，以及逐题原因
                        拆成「障碍」和「品牌认知基础」两类。诊断的「只改官网的效果」看障碍那一类，认知基础归
                        「AI 认知差距」那一行，两边不重复计（diagnosis-writing.md，2026-12-10）
+    --report-data      可选，build_report_data.py 的 report-data.json：整理「商品卡」一节（各平台出卡率、本品与
+                       同类品牌的商品卡提及率、卡位、官网链接覆盖，分主题读数，卡里有别家没本品的题）。只搬
+                       geo-metrics 已算好的数，不重算（2026-12-11）
     --out              输出目录
 
 输出：materials.json（机读）、materials.md（中文人读版，供写诊断用）。
@@ -178,6 +181,66 @@ def load_difficulty_topics(path: Path) -> dict[str, dict]:
     return out
 
 
+def disp(metric) -> str:
+    if not isinstance(metric, dict) or not metric.get("denominator"):
+        return "—"
+    return f"{metric.get('display')}（{metric.get('numerator')}/{metric.get('denominator')}）"
+
+
+def load_shopping(path: Path) -> dict | None:
+    """report-data.json → 商品卡素材。切片键是「市场|平台|主题」，只用平台为空的切片（by_platform 里分平台）。"""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    slices = data.get("slices") or {}
+    meta = data.get("meta") or {}
+    q_text = {str(q.get("qid")).zfill(4): q for q in meta.get("questions") or []}
+    out = {"switch": str(meta.get("shopping_cards") or "未传"), "markets": {}}
+    any_cards = False
+    # 有分市场切片时，市场为空的「全部市场」切片不再单列（单市场时和该市场同一批数据）
+    has_region = any(k.split("|")[0] for k in slices if k.count("|") == 2)
+    for key, sl in slices.items():
+        parts = key.split("|")
+        if len(parts) != 3 or parts[1]:
+            continue
+        region, _, topic = parts
+        if has_region and not region:
+            continue
+        market = out["markets"].setdefault(region or "全部", {"overall": {}, "by_topic": {}, "no_target_prompts": []})
+        for platform, row in ((sl.get("shopping") or {}).get("by_platform") or {}).items():
+            if row.get("product_field_returned") is False:
+                entry = {"no_field": True}
+            else:
+                brands = row.get("brands") or []
+                target = row.get("target") or {}
+                rivals = [b for b in brands if b.get("role") != "target"]
+                rivals.sort(key=lambda b: -((b.get("shopping_visibility") or {}).get("raw") or 0))
+                entry = {
+                    "shopping_answers": row.get("shopping_answers") or 0,
+                    "trigger": disp(row.get("shopping_mode_rate")),
+                    "target_visibility": disp(target.get("shopping_visibility")),
+                    "target_position": (target.get("average_card_position") or {}).get("display") or "—",
+                    "target_official_link": disp(target.get("official_link_coverage")),
+                    "rivals": [{"name": b.get("name"), "role": b.get("role"),
+                                "visibility": disp(b.get("shopping_visibility")),
+                                "position": (b.get("average_card_position") or {}).get("display") or "—",
+                                "official_link": disp(b.get("official_link_coverage"))} for b in rivals[:4]],
+                }
+                any_cards = any_cards or bool(entry["shopping_answers"])
+            if topic:
+                market["by_topic"].setdefault(topic, {})[platform] = entry
+            else:
+                market["overall"][platform] = entry
+                for qid, qrow in sorted((row.get("by_question") or {}).items()):
+                    if qrow.get("shopping_answers") and not qrow.get("target_present_answers"):
+                        q = q_text.get(str(qid).zfill(4)) or {}
+                        market["no_target_prompts"].append({
+                            "question_id": qid, "platform": platform, "topic": q.get("topic") or "",
+                            "prompt": q.get("zh") or q.get("en") or "",
+                            "shopping_answers": qrow.get("shopping_answers"),
+                            "brands": qrow.get("brands") or []})
+    out["has_cards"] = any_cards
+    return out
+
+
 def to_int(value) -> int:
     try:
         return int(str(value).strip())
@@ -193,6 +256,7 @@ def main(argv=None) -> int:
     ap.add_argument("--pagegap", help="page_gap.py 的输出目录")
     ap.add_argument("--changeability", help="changeability.csv 路径")
     ap.add_argument("--difficulty", help="difficulty.py 的输出目录或 difficulty.json")
+    ap.add_argument("--report-data", help="report-data.json：整理商品卡一节")
     ap.add_argument("--out", required=True, help="输出目录")
     args = ap.parse_args(argv)
 
@@ -424,6 +488,8 @@ def main(argv=None) -> int:
     }
 
     materials = {"by_topic": by_topic, "target_sentences": target_sentences, "fanout": fanout}
+    if args.report_data:
+        materials["shopping"] = load_shopping(Path(args.report_data))
     (out_dir / "materials.json").write_text(
         json.dumps(materials, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "materials.md").write_text(render_md(materials), encoding="utf-8")
@@ -507,6 +573,10 @@ def render_md(materials: dict) -> str:
             lines.append(f"- [{row['question_id']}] {row['sentence']}")
         lines.append("")
 
+    shop = materials.get("shopping")
+    if shop is not None:
+        lines.extend(render_shopping_md(shop))
+
     fan = materials["fanout"]
     lines.append("## 检索词（fan-out）")
     lines.append("")
@@ -525,6 +595,36 @@ def render_md(materials: dict) -> str:
         lines.append("  - 无")
     lines.append("")
     return "\n".join(lines)
+
+
+def shop_line(platform: str, e: dict) -> str:
+    if e.get("no_field"):
+        return f"- {platform}：接口没返回商品字段，不可观察"
+    rivals = "；".join(f"{r['name']} {r['visibility']}，卡位 {r['position']}，官网链接 {r['official_link']}"
+                      for r in e["rivals"]) or "无"
+    return (f"- {platform}：出卡率 {e['trigger']}；本品商品卡提及率 {e['target_visibility']}，平均卡位 "
+            f"{e['target_position']}，官网购买链接覆盖 {e['target_official_link']}；同场品牌：{rivals}")
+
+
+def render_shopping_md(shop: dict) -> list[str]:
+    lines = ["## 商品卡", "",
+             f"- 开关：{shop['switch']}。商品卡提及率的分母是出卡的回答；只说明卡里有没有本品，不当推荐写。"
+             "报告出「购物商品卡」模块时，诊断要写 module_insights.shopping（diagnosis-writing.md「诊断卡」）。"]
+    if not shop.get("has_cards"):
+        lines += ["- 本次采集没有商品卡，商品卡模块不出，不写这张诊断卡。", ""]
+        return lines
+    for market, m in shop["markets"].items():
+        lines += ["", f"### 市场 {market}：全部主题"]
+        lines += [shop_line(p, e) for p, e in m["overall"].items()]
+        for topic, plats in m["by_topic"].items():
+            lines.append(f"### 市场 {market}：{topic}")
+            lines += [shop_line(p, e) for p, e in plats.items()]
+        lines.append(f"### 市场 {market}：出了卡、卡里没有本品的题")
+        rows = m["no_target_prompts"]
+        lines += [f"- [{r['question_id']}] {r['platform']}｜{r['topic']}｜{r['prompt']}（出卡 {r['shopping_answers']} 条；"
+                  f"卡里品牌：{'、'.join(r['brands']) or '未归属'}）" for r in rows] or ["- 无"]
+    lines.append("")
+    return lines
 
 
 if __name__ == "__main__":

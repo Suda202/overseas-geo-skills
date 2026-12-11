@@ -471,6 +471,7 @@ def stage_diagnosis_prep(args, out: Path) -> None:
     pattern = "|".join(re.escape(n) for n in dict.fromkeys(n for n in names if n))
     run([sys.executable, GAP / "diagnosis_materials.py", "--readings", readings, "--target-pattern", pattern,
          "--changeability", change / "changeability.csv", "--difficulty", diff,
+         "--report-data", out / "report-data.json",  # 商品卡一节(2026-12-11)
          "--out", prep / "materials"], False, "2d 素材包")
     print(f"✓ [2d 诊断素材] {materials}")
 

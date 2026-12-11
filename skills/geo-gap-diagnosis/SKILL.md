@@ -3,7 +3,7 @@ name: geo-gap-diagnosis
 description: Use on any GEO answer collection — presales, the 3-run trial or the formal baseline — to diagnose why the brand or a target SKU underperforms and decide what to optimise — reads the collection directory into seven layers (reach, search, retrieval, citation, mention, recommendation, accuracy), labels recommendation status per answer (D-TOP / D-REC / R-LIST / Q-FIT / X-WARN / Z-GAP) and brand fact errors, checks cited third-party pages for page gaps vs answer gaps, then applies business-value / product-fit / stability gates and a first-breakpoint table to produce an optimisation-opportunity table with a decision (test / observe / research first / hold / not now / route to product), one carrier, the four action fields and a measurement contract; also rates competition difficulty (market-only: top-3 concentration × recommendation stability) and optimisation difficulty (owned site only: structural barriers first, then the brand's existing AI awareness) per Prompt and per Topic (scripts/difficulty.py) so the brand party can pick Topics. Use when asked 「竞争难度」「优化难度」「哪个主题好做」, 「为什么提及率低」「该优化什么」「优化机会诊断」「缺口诊断」「品牌在、型号不在」「SKU 推荐率低」, or to turn trial or baseline readings into work for the content team. Do not use to collect answers or check crawl integrity (geo-monitoring), to change metric calibers or brand recognition (geo-metrics), to pick or write Prompts (geo-prompt-selection-builder), for the presales diagnosis report (geo-presales-report-builder), or to write the content itself.
 metadata:
   author: Overseas GEO Project
-  version: "1.12.1"
+  version: "1.13.0"
 ---
 
 # GEO 缺口诊断
@@ -32,7 +32,7 @@ metadata:
 
 ## 报告里的「诊断与行动」
 
-要把诊断写进对客 HTML 报告（报告的可选模块）时：先跑 `scripts/diagnosis_materials.py` 汇总素材（按主题的发现、替代题与点名题提及数（只看正文有没有品牌名，不判推荐）、被引页、页面缺口、只改官网的障碍、AI 对品牌的原话、fan-out 限定词与旧名命中；加 `--difficulty` 时并入 difficulty.py 的主题档位，原因拆成障碍与品牌认知基础两类），再按 [diagnosis-writing.md](references/diagnosis-writing.md) 写 `diagnosis.json`，用 report-builder 的 `attach_diagnosis.py` 接入。写法要点：不复述看板数字、按主题写不写题号、「只改官网的效果」只看障碍（认知基础归 AI 认知差距）、说品牌出现得多少要和推荐类提及数对得上、行动清单只放官网和品牌自有渠道能做的事、第三方媒体标「可选」。
+要把诊断写进对客 HTML 报告（报告的可选模块）时：先跑 `scripts/diagnosis_materials.py` 汇总素材（按主题的发现、替代题与点名题提及数（只看正文有没有品牌名，不判推荐）、被引页、页面缺口、只改官网的障碍、AI 对品牌的原话、fan-out 限定词与旧名命中；加 `--difficulty` 时并入 difficulty.py 的主题档位，原因拆成障碍与品牌认知基础两类；加 `--report-data` 时另出「商品卡」一节，报告出商品卡模块时诊断要写 `module_insights.shopping`），再按 [diagnosis-writing.md](references/diagnosis-writing.md) 写 `diagnosis.json`，用 report-builder 的 `attach_diagnosis.py` 接入。写法要点：不复述看板数字、按主题写不写题号、「只改官网的效果」只看障碍（认知基础归 AI 认知差距）、说品牌出现得多少要和推荐类提及数对得上、行动清单只放官网和品牌自有渠道能做的事、第三方媒体标「可选」。
 
 ## 读数上的硬限制
 

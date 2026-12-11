@@ -2,6 +2,12 @@
 
 2026-12-10 以前的条目是从 SKILL 正文里拆出来的决策记录，不是逐版发布记录。SKILL.md 只写现行规则；某条规则是谁在哪天定的、取代了什么，查这里。
 
+## 2026-12-11 诊断加商品卡诊断卡（2.23.0，Suda）
+
+- 现行规则：购物商品卡模块末尾加一张「诊断」卡，读 `module_insights.shopping`；商品卡模块不出时这张也不出，旧 diagnosis.json 没写这个键时整张卡隐藏。`attach_diagnosis.py` 在商品卡模块会出（与 `render_report.shopping_switch` 同一判据）而诊断没写 shopping 时给警告，不阻断。
+- 阶段 2d 调 `diagnosis_materials.py` 时传 `--report-data`，素材包多出「商品卡」一节：各平台出卡率、本品与同场品牌的商品卡提及率、卡位、官网购买链接覆盖，分主题读数，出了卡、卡里没有本品的题。数字原样取 geo-metrics 的 `shopping` 切片，不重算。
+- 取代：此前诊断只有核心洞察、可见度、引用、情感四张卡，商品卡模块有数无诊断（Ulike：ChatGPT 本品商品卡提及率 72.2%，Braun 92.4%，诊断里没有入口）。
+
 ## 2026-12-10 试跑并进售前诊断；统计完自动备诊断素材（2.22.0，Suda）
 
 - 现行规则：报告类型只剩「售前诊断」「正式基线」两种。Case 写「试跑」「售前」按售前诊断处理（`build_report_data`、`run_pipeline`、`render_report`、`report.js` 都认），旧 report-data 渲染出来的抬头也是售前诊断。Suda：「售前诊断和试跑是一个东西，不要搞那么多概念」。

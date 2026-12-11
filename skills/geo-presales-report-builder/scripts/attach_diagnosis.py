@@ -7,6 +7,7 @@ diagnosis.json；本脚本只做接入，不改写内容，渲染层原样展示
 diagnosis.json 结构（字段都是可选的）：
     {"scope_note": "...",
      "module_insights": {"overview": {"headline": "...", "points": [...]}, ...},
+                         # 键：overview / competition / sources / distribution / shopping
      "topics": [{"topic", "priority", "status", "gap", "next"}],
      "conflicts": [{"item", "ai_says", "site_says", "impact", "fix"}],
      "missing_pages": [{"page", "for_topic", "evidence", "reference"}],
@@ -195,6 +196,18 @@ def check_claims(report: dict, diagnosis: dict, extra_prompts: dict | None = Non
                   "官网自身口径不一致改放行动清单（统一关键数字）")
 
 
+def check_shopping_insight(report: dict, diagnosis: dict) -> None:
+    """非阻断自检：商品卡模块会出，诊断却没写 module_insights.shopping 时提醒（2026-12-11）。"""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from render_report import shopping_switch  # 与渲染层同一个开关判据
+    if not shopping_switch(report).get("enabled"):
+        return
+    if not ((diagnosis.get("module_insights") or {}).get("shopping")):
+        print("警告：报告会出「购物商品卡」模块，但 diagnosis.json 的 module_insights 没有 shopping 卡；"
+              "按 geo-gap-diagnosis diagnosis-writing.md「诊断卡」补写，素材见 materials.md「商品卡」一节")
+
+
 def main() -> int:
     args = parse_args()
     report = json.loads(args.report.read_text(encoding="utf-8"))
@@ -204,6 +217,7 @@ def main() -> int:
     check_missing_pages(diagnosis)
     extra = prompts_from_difficulty(report, args.difficulty) if args.difficulty else None
     check_claims(report, diagnosis, extra)
+    check_shopping_insight(report, diagnosis)
     topics = len((diagnosis.get("topics") or [])) if isinstance(diagnosis, dict) else 0
     conflicts = len((diagnosis.get("conflicts") or [])) if isinstance(diagnosis, dict) else 0
     pages = len((diagnosis.get("missing_pages") or [])) if isinstance(diagnosis, dict) else 0

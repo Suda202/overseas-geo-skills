@@ -1085,7 +1085,7 @@
   function renderDiagnosis() {
     if (!DIAG) return;
     var noteMap = { overview: "overviewDiagnosis", competition: "competitionDiagnosis",
-      sources: "sourcesDiagnosis", distribution: "distributionDiagnosis" };
+      sources: "sourcesDiagnosis", distribution: "distributionDiagnosis", shopping: "shoppingDiagnosis" };
     var modules = DIAG.module_insights || {};
     Object.keys(noteMap).forEach(function (key) {
       var el = document.getElementById(noteMap[key]);
