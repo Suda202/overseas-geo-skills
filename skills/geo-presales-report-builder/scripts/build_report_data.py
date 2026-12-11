@@ -256,8 +256,9 @@ def domain_bucket(counter) -> tuple[str, str]:
 COMPETITION_FILLS = ["blue", "cyan", "green", "amber", "red"]
 # 可见度与情感共用的展示品牌行数目标：本品和配置竞品先占位，剩余名额按提及率补给开放品牌；
 # 配置竞品超过这个数时全留，不截断本品或配置竞品（Suda 2026-11-27）。
-MAX_DISPLAY_BRANDS = 5  # 旧口径（本品 + 竞品 + 1 个开放品牌），2026-12-04 起改按 TOP_OPEN_BRANDS
-TOP_OPEN_BRANDS = 4
+# 可见度展示品牌合计 7 个：本品 + 配置竞品必留，剩下的名额按提及率补开放品牌（Suda 2026-12-11，
+# 取代 2026-12-04 的「固定加前 4 个开放品牌」）。配置竞品填 1–3 个，开放品牌就补 5–3 个。
+DISPLAY_BRAND_TOTAL = 7
 
 
 # ------------------------------------------------------------------ 小工具
@@ -374,6 +375,7 @@ def load_case(path: Path) -> dict:
     return {
         "brand": brand,
         "official_domain": domain,
+        "shopping_cards": raw.get("商品卡") or raw.get("shopping_cards") or "",
         "category": category or "",
         "competitors": competitors,
         "topics_raw": pick("主题") or "",
@@ -427,6 +429,34 @@ def shopping_detail_by_region(collect_dir: Path, regions: list[str]) -> dict:
 def parse_regions(value) -> list[str]:
     """题库 region 列 → 市场代码列表（「KE,NG」「KE，NG」都认）；空 = 所有市场都问。"""
     return [r.strip().upper() for r in re.split(r"[,，、\s]+", str(value or "")) if r.strip()]
+
+
+def resolve_shopping_cards(cli: str, declared) -> tuple[str, str]:
+    """商品卡开关取值：命令行优先；没传时读 Case 的「商品卡」（run_pipeline 从题库 config.shopping_cards 带过来）。
+
+    题库写法是每条产品线一条 {product_line, status: 开 / 关 / 试跑后定, basis}；报告只有一个开关：
+    任一产品线为「开」就开；其余情况关。「试跑后定」没回写的按关并提示（selection-rules.md 第 8 步该回写）。
+    Case 里也可以直接写字符串「开」「关」。"""
+    if cli:
+        return cli, "命令行 --shopping-cards"
+    if isinstance(declared, str) and declared.strip():
+        value = {"on": "开", "off": "关"}.get(declared.strip(), declared.strip())
+        if value in ("开", "关"):
+            return value, "Case「商品卡」"
+        print(f"⚠ [商品卡] Case「商品卡」只认 开 / 关，收到「{declared}」，按关处理")
+        return "", "Case「商品卡」取值无效，默认关"
+    if isinstance(declared, list) and declared:
+        status = {str(row.get("product_line") or "").strip() or "（未写产品线）": str(row.get("status") or "").strip()
+                  for row in declared if isinstance(row, dict)}
+        pending = [line for line, value in status.items() if value not in ("开", "关")]
+        if pending:
+            print(f"⚠ [商品卡] 题库产品线还没定开关（{'、'.join(pending)}），按关处理；"
+                  "试跑后按 selection-rules.md 第 8 步回写，或直接传 --shopping-cards")
+        detail = "；".join(f"{line}={value or '未写'}" for line, value in status.items())
+        value = "开" if "开" in status.values() else "关"
+        return value, f"题库 config.shopping_cards：{detail}"
+    print("⚠ [商品卡] 命令行和 Case 都没给开关，按关处理；消费类实体商品在 Case 里写「商品卡」: \"开\"")
+    return "", "未传，默认关"
 
 
 def load_question_rows(path: Path) -> list[dict]:
@@ -954,9 +984,8 @@ def build_slice(region: str, platform: str, topic: str, config: dict, bank: dict
     configured = [r for r in rows if _show_configured(r)]
     open_rows = sorted([r for r in rows if r["role"] == "open"],
                        key=lambda r: (-(r["mention_rate"] or 0), r["name"]))
-    # 展示集合：本品与配置竞品必留，另按提及率取前 4 个开放品牌（Suda 2026-12-04，
-    # 推翻 2026-11-27 的「合计不超过 5 个」：提及率高的开放品牌不能因为名额被挤掉）。
-    display = configured + open_rows[:TOP_OPEN_BRANDS]
+    # 展示集合：本品与配置竞品必留，按提及率补开放品牌到合计 DISPLAY_BRAND_TOTAL 个（Suda 2026-12-11）。
+    display = configured + open_rows[:max(0, DISPLAY_BRAND_TOTAL - len(configured))]
     by_mention = sorted(display, key=lambda r: (-(r["mention_rate"] or 0), r["role"] != "target"))
     rank_lookup = rank_lookup_of(rows)
     max_rate = max([r["mention_rate"] or 0 for r in by_mention] or [0])
@@ -1478,7 +1507,7 @@ def parse_args(argv=None):
                         help="本品 SKU 归并表 JSON：[{\"name\": \"G980H 四路\", \"pattern\": \"G980H.*4[- ]?(camera|channel)\"}]，"
                              "按顺序第一条命中卡标题的胜出；不传就不出 SKU 级")
     parser.add_argument("--shopping-cards", choices=["开", "关", ""], default="",
-                        help="商品卡开关;留空默认关,传开才出(且本次采集至少有一张带目录的商品卡)")
+                        help="商品卡开关;留空时读 Case「商品卡」(run_pipeline 从题库 config.shopping_cards 带入),都没有默认关;开了还要本次采集至少有一张带目录的商品卡")
     parser.add_argument("--topic-labels", default="",
                         help="题库主题 → 报告展示名的映射，逗号分隔的 原主题=展示名，"
                              "如 'แพลตฟอร์ม...=华语视频平台'。多语言市场题库主题是当地语言时必填；"
@@ -2336,11 +2365,10 @@ def build_details(collect_dir: Path, config: dict, regions: list[str], bank: dic
                     spans = find_alias_spans(ranking_text, obj["aliases"], obj.get("case_sensitive_aliases"))
                     if spans:
                         ranked.append((spans[0]["start"], obj))
-                # 目标品牌置顶，其余按正文首次出现位置排序
-                ranked.sort(key=lambda item: (item[1]["object_id"] != "target", item[0]))
-                # 目标品牌置顶只是展示顺序；rank 必须是正文首次出现的真实位置，
-                # 否则抽屉里目标品牌永远显示第 1（IOTCOMM 2026-12-02：实际第 3、第 4）
-                true_rank = {id(obj): i for i, (_, obj) in enumerate(sorted(ranked, key=lambda item: item[0]), 1)}
+                # 按正文首次出现位置排序（2026-12-11 Suda：抽屉列表要按实际顺序，目标品牌不再置顶；
+                # 目标用 ★ 和底色区分）。此前 2026-12-02 起目标置顶，列表顺序和 rank 数字对不上。
+                ranked.sort(key=lambda item: item[0])
+                true_rank = {id(obj): i for i, (_, obj) in enumerate(ranked, 1)}
                 brands = [
                     {
                         "name": obj["canonical_name"] + (" ★" if obj["object_id"] == "target" else ""),
@@ -2643,8 +2671,11 @@ def main(argv=None) -> int:
             "allowed_reason": args.allow_unjudged_domains.strip()
             if coverage["unjudged_share"] > coverage["limit"] else "",
         }
-        if args.shopping_cards:
-            meta["shopping_cards"] = args.shopping_cards
+        switch, switch_source = resolve_shopping_cards(args.shopping_cards, case.get("shopping_cards"))
+        if switch:
+            meta["shopping_cards"] = switch
+        meta["shopping_cards_source"] = switch_source
+        print(f"商品卡开关：{switch or '未定，默认关'}（{switch_source}）")
         # 商品卡都没带商家时不出「官网购买链接覆盖率」（只会是一排 0%）
         detail = shopping_detail_by_region(args.collect, regions)
         meta["shopping_offers_returned"] = any(row["detailed"] for row in detail.values())

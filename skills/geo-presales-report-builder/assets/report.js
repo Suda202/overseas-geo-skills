@@ -349,7 +349,7 @@
   function renderCompetition() {
     var slice = currentSlice();
     var comp = slice.competition || {};
-    // 展示品牌集由数据层给（slice.brand_display，最多 5 个），前端不再截断
+    // 展示品牌集由数据层给（slice.brand_display，合计 7 个：本品 + 配置竞品 + 按提及率补的开放品牌），前端不再截断
     var mention = comp.mention || [];
     var rank = comp.rank || [];
 
@@ -1113,18 +1113,29 @@
     }
     // 主题诊断只显示一个「优化优先级」：分析师综合需求、AI 认知差距、可改变性判（Suda 2026-11-24）；
     // 三项依据留在 diagnosis.json（opt_priority_basis、awareness_gap）供内部查，不进页面
+    // 「差在哪」是短句列表（2026-12-11 Suda：做什么并进行动清单，不再两处各写一遍）；旧数据是一段字符串照常显示。
+    // 旧诊断里有 next 时才出「做什么」列，新写法不写 next。
+    function diagList(value) {
+      if (Array.isArray(value)) {
+        var items = value.filter(function (x) { return String(x || "").trim(); });
+        return items.length ? '<ul class="diag-list">' + items.map(function (x) { return "<li>" + bold(x) + "</li>"; }).join("") + "</ul>" : "";
+      }
+      return bold(value || "");
+    }
+    var topicRows = DIAG.topics || [];
+    var hasNext = topicRows.some(function (t) { return String(t.next || "").trim(); });
     table("diagTopics",
-      '<thead><tr><th>主题</th><th class="center">优化优先级</th><th>差在哪</th><th>做什么</th></tr></thead>',
-      (DIAG.topics || []).map(function (t) {
+      '<thead><tr><th>主题</th><th class="center">优化优先级</th><th>差在哪</th>' + (hasNext ? "<th>做什么</th>" : "") + "</tr></thead>",
+      topicRows.map(function (t) {
         // 优先级标签悬停显示理由（opt_priority_basis，多行用 \n 分隔），和指标 i 提示同一个浮层；键盘可聚焦
         var lvl = t.opt_priority || t.priority;
         var pri = diffTag(lvl);
         if (t.opt_priority_basis && pri.indexOf("diff-tag") > 0) {
           pri = pri.replace('<span class="diff-tag', '<span tabindex="0" data-tip="' + esc(t.opt_priority_basis) + '" class="has-tip diff-tag');
         }
-        return "<tr><td>" + esc(t.topic) + '</td><td class="center">' + pri +
-          "</td><td>" + esc(t.gap) + "</td><td>" + esc(t.next) + "</td></tr>";
-      }), 4);
+        return '<tr><td class="diag-topic">' + esc(t.topic) + '</td><td class="center">' + pri +
+          "</td><td>" + diagList(t.gap) + "</td>" + (hasNext ? "<td>" + esc(t.next || "") + "</td>" : "") + "</tr>";
+      }), hasNext ? 4 : 3);
     table("diagConflicts",
       '<thead><tr><th>事项</th><th>AI 怎么说</th><th>官网怎么写</th><th>影响</th><th>怎么改</th></tr></thead>',
       (DIAG.conflicts || []).map(function (c) {
@@ -1133,14 +1144,21 @@
       }), 5);
     // 行动清单只留四列：优先级 / 要做什么 / 放在哪 / 为什么（Suda 2026-11-24：字段太多）；
     // 类型写在「要做什么」前面当小标签，参照链接附在「为什么」末尾
+    // 2026-12-11 起加「主题」列（对应主题诊断的哪几行）和 content（写什么，原主题诊断的「做什么」并到这里）；
+    // check_note 是内部核对记录，不显示。旧数据没有 topic 时不出主题列。
+    var pageRows = DIAG.missing_pages || [];
+    var hasTopic = pageRows.some(function (p) { return String(p.topic || p.for_topic || "").trim(); });
     table("diagPages",
-      '<thead><tr><th class="diag-pri">优先级</th><th>要做什么</th><th>放在哪</th><th>为什么</th></tr></thead>',
-      (DIAG.missing_pages || []).map(function (p) {
+      '<thead><tr><th class="diag-pri">优先级</th>' + (hasTopic ? '<th class="diag-topic">主题</th>' : "") +
+        "<th>要做什么</th><th>放在哪</th><th>为什么</th></tr></thead>",
+      pageRows.map(function (p) {
         var ref = p.reference ? '<div class="diag-ref">参照：' + linkify(p.reference).replace(/<br>/g, "、") + "</div>" : "";
-        return '<tr><td class="diag-pri">' + esc(p.priority || "") + "</td><td>" +
-          (p.type ? '<span class="diag-kind">' + esc(p.type) + "</span>" : "") + esc(p.page) + "</td><td>" + esc(p.where || "") +
-          "</td><td>" + esc(p.evidence) + ref + "</td></tr>";
-      }), 4);
+        var content = p.content ? '<div class="diag-content">' + bold(p.content) + "</div>" : "";
+        return '<tr><td class="diag-pri">' + esc(p.priority || "") + "</td>" +
+          (hasTopic ? '<td class="diag-topic">' + esc(p.topic || p.for_topic || "") + "</td>" : "") + "<td>" +
+          (p.type ? '<span class="diag-kind">' + esc(p.type) + "</span>" : "") + '<span class="diag-page">' + esc(p.page) + "</span>" + content +
+          "</td><td>" + esc(p.where || "") + "</td><td>" + esc(p.evidence) + ref + "</td></tr>";
+      }), hasTopic ? 5 : 4);
   }
 
   function drawerOverview(key, record, dplat, runs) {
@@ -1347,7 +1365,7 @@
       "</div>" +
       '<aside class="detail-side">' +
       '<section class="detail-section"><div class="detail-section-head"><h4>品牌提及</h4><span>' +
-      (entry.brands || []).length + " 个结果</span></div>" +
+      (entry.brands || []).length + " 个品牌 · 数字为正文出现顺序</span></div>" +
       '<div class="brand-ranking">' + ranking + "</div></section>" +
       sentimentSection +
       '<section class="detail-section"><div class="detail-section-head"><h4>引用</h4><span>' +

@@ -735,3 +735,11 @@ hr.answer-rule {
 .has-tip{cursor:help;outline-offset:2px}
 .diff-tag.has-tip{box-shadow:inset 0 -1px 0 currentColor}
 .float-tip{white-space:pre-line}
+
+/* 诊断与行动 2026-12-11：差在哪是短句列表；行动清单加主题列和「写什么」小字 */
+.diag-table ul.diag-list{margin:0;padding-left:16px}
+.diag-table ul.diag-list li{margin:0 0 4px;line-height:1.6}
+.diag-table ul.diag-list li:last-child{margin-bottom:0}
+.diag-table td.diag-topic,.diag-table th.diag-topic{min-width:96px;max-width:150px}
+.diag-table .diag-page{font-weight:600;color:var(--ink)}
+.diag-table .diag-content{margin-top:4px;font-size:12.5px;line-height:1.6;color:var(--muted)}

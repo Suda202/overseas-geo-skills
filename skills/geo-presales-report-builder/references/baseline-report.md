@@ -6,7 +6,8 @@
 |---|---|---|
 | `报告类型` | 售前诊断（缺省；旧 Case 写「试跑」「售前」也按售前诊断） | 正式基线 |
 | `报告标题` | 缺省「海外 AI 搜索可见度售前诊断」 | config.title |
-| 每题次数 | 通常 1 次 | 多轮采集合成 `NNNN-rKK.json`，抽屉的回答记录逐次列出 |
+| 每题次数 | 3 次（`NNNN.json`、`NNNN-r2.json`、`NNNN-r3.json`） | 多轮采集合成 `NNNN-rKK.json`，抽屉的回答记录逐次列出 |
+| `商品卡` | 按选词判断（v8 题库带入或手写） | `extra_modules` 有 `shopping` 写「开」，否则「关」 |
 
 基线结果只出 HTML，不写进多维表格（Suda 2026-10-21）：Base 仪表盘只能 SUM / AVG / MAX / MIN，不能跨行相除，每个比率都得按筛选组合预算，仪表盘级筛选也不能用 API 建。Base 只留品牌方要确认或修改的内容。
 
@@ -20,7 +21,7 @@
    ```
 
    把 N 轮合成 `out_dir/collect`（地区层是真实市场，文件 `NNNN-rKK.json`，补上题面），写 `questions.csv`（题库的真实意图类型）、`case.json`、`lexicon.json`，然后调 `run_pipeline.py` 跑到下一个暂停点。不带 `--run` 只生成输入并打印命令。
-   **基线报告默认只出核心洞察、可见度、引用和问题明细**（Suda 2026-11-27）。购物商品卡、情感、竞争与优化难度、诊断与行动四块默认不出：商品卡默认按 `--shopping-cards 关` 处理；情感要人工抽 Claim、聚类，难度和诊断是「先优化什么」的判断，归缺口诊断服务。要出时在 config 的 `extra_modules` 里写 `"shopping"`、`"sentiment"`、`"difficulty"`、`"diagnosis"`：
+   **基线报告默认出核心洞察、可见度、引用、情感和问题明细**（情感 2026-12-11 起必出，Suda；确实不出在 config 写 `allow_missing_sentiment: "<理由>"`）。购物商品卡、竞争与优化难度、诊断与行动三块默认不出：难度和诊断是「先优化什么」的判断，归缺口诊断服务。要出时在 config 的 `extra_modules` 里写 `"shopping"`、`"difficulty"`、`"diagnosis"`：
    - `difficulty`：同一步调 geo-gap-diagnosis 的 `layer_readings.py` + `difficulty.py`，结果在 `out_dir/difficulty/`，用 `--difficulty` 接进报告（说法规则见 render-spec.md 同名一节）；config 写了 `changeability` 才判「只改官网能不能改变」。
    - `sentiment`：把展示品牌传给 `--brands`，流水线进情感暂停点。
    - `diagnosis`：还要 config 写 `diagnosis`（diagnosis.json 路径）。
@@ -34,7 +35,7 @@
 |---|---|
 | `target`、`competitors` | `name / aliases / official_domains`；竞品个数不限，写进 Case 的「竞品 N」 |
 | `open_brands` | 回答里出现的其他同类品牌（写进词表时默认 `same_category: true`，难度和缺口诊断按它认同类；不是同类的写 `false`）。中介、代理公司和品牌争同一个买家动作，写上公司域名；社群（Facebook、Telegram 群）和媒体站不是品牌，不写（Suda 2026-10-21） |
-| `compare_brands` | 情感统计的展示品牌（`extra_modules` 含 `sentiment` 时连同目标品牌传给 `--brands`）；缺省用全部竞品 |
+| `compare_brands` | 情感统计的展示品牌（连同目标品牌传给 `--brands`）；缺省用全部竞品 |
 | `runs`、`region` | 各轮采集目录、目录里的市场代码 |
 | `questions_csv`、`bank_json` | 采集用的题库 CSV（`query / question_zh / topic / question_id`）和题库 JSON（取每题 `prompt_type`；停测题在 `config.retired` 里也认） |
 | `topic_labels` | 主题展示名 |
@@ -44,7 +45,7 @@
 | `domain_categories` | 只做核对：和 geo-metrics 共享域名缓存（含内置表）不一致的会列出来。数据层只读共享缓存，要采用就写进 `geo-metrics/assets/domain-categories.json` |
 | `allow_unjudged_domains` | 未判读引用超过 5% 时仍要出报告的理由 |
 | `changeability` | 只改官网的障碍读数 changeability.csv（可选）；不给时 prepare_baseline.py 在出优化难度前自动现跑 |
-| `extra_modules` | 默认不出的模块要出时列在这里：`shopping` / `sentiment` / `difficulty` / `diagnosis`；缺省为空。旧字段 `"difficulty": false` 仍认（等于不列 difficulty） |
+| `extra_modules` | 默认不出的模块要出时列在这里：`shopping` / `difficulty` / `diagnosis`（写 `sentiment` 也认，情感本来就出）；缺省为空。旧字段 `"difficulty": false` 仍认（等于不列 difficulty） |
 | `allow_lexicon_gaps` | 词表查漏不通过时仍要出报告的理由 |
 | `report_kind`、`title`、`out_dir`、`out_name` | 报告类型（缺省「正式基线」）、标题、输出目录、文件名 |
 

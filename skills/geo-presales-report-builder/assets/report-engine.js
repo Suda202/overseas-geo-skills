@@ -160,9 +160,9 @@
       var open = rows.filter(function (r) { return r.role === "open"; }).sort(function (a, b) {
         return ((b.mention_rate || 0) - (a.mention_rate || 0)) || cmp(a.name, b.name);
       });
-      // 展示品牌：本品与配置竞品必留，另按提及率取前 4 个开放品牌
-      //（Suda 2026-12-04，推翻 2026-11-27 的「合计不超过 5 个」）。
-      var display = configured.concat(open.slice(0, 4));
+      // 展示品牌：本品与配置竞品必留，按提及率补开放品牌到合计 7 个
+      //（Suda 2026-12-11，与 build_report_data.DISPLAY_BRAND_TOTAL 一致）。
+      var display = configured.concat(open.slice(0, Math.max(0, 7 - configured.length)));
       var byMention = display.slice().sort(function (a, b) {
         return ((b.mention_rate || 0) - (a.mention_rate || 0)) || ((a.role !== "target") - (b.role !== "target"));
       });

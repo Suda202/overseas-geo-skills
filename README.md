@@ -1,15 +1,14 @@
 # 海外 GEO Skills
 
-10 个 Skill 加一个共享目录 `shared/`，每项能力只由一个 Skill 负责。前 6 个跑诊断报告链路，后 4 个跑签约后的生文链路。`.agents/skills/` 是内部真源，本仓库是发布副本；改动从真源推向仓库。
+9 个 Skill 加一个共享目录 `shared/`，每项能力只由一个 Skill 负责。前 5 个跑诊断报告链路，后 4 个跑签约后的生文链路。`.agents/skills/` 是内部真源，本仓库是发布副本；改动从真源推向仓库。
 
 | Skill | 一句话 |
 | --- | --- |
 | `geo-prompt-selection-builder` | 选词：品牌资料 → 矩阵 → 主题 → 题库 → 上传 CSV / 对客确认表 |
 | `geo-monitoring` | 采集与采集检查：全库唯一的采集程序，跑试跑、基线、日常监测 |
 | `geo-metrics` | 所有统计口径与唯一实现：品牌识别、提及、引用、商品卡、情感 |
-| `geo-presales-report-builder` | 报告数据层与 HTML 渲染 |
+| `geo-presales-report-builder` | 售前全链路编排（Case → 生词 → 采集 → 报告）、报告数据层与 HTML 渲染 |
 | `geo-gap-diagnosis` | 缺口诊断；售前报告的「诊断与行动」也由它写 |
-| `geo-presales-pipeline` | 售前全链路编排，只排阶段和暂停点，零口径 |
 | `geo-article-research` | 生文调研：关键词意图、GEO 画像、竞品核实、高引用页拆解 |
 | `geo-article-plan` | 生文规划：Content Brief、结构 DNA、标题候选、逐篇大纲 |
 | `geo-article-write` | 生文写作：按大纲写英文正文，标准版 / 品牌版 / 无营销知识库版 |
@@ -22,12 +21,12 @@
 | 阶段 | 做什么 | Skill | 产物 |
 | --- | --- | --- | --- |
 | 1 生词 | 调研 → 约束条件 → 矩阵 → 主题 → 写题 → 校验导出 | `geo-prompt-selection-builder` | `bank.json` + 每市场一份 5 列上传 CSV |
-| 2 采集 | 每题每平台 1 次，采完做完整性检查 | `geo-monitoring` | 采集目录 + 缺陷清单 |
-| 3 生成 HTML 报告 | 指标与报告数据 → 情感 → 诊断与行动 → 渲染 → 验证 | `geo-presales-pipeline` 编排：`geo-metrics` 口径、`geo-presales-report-builder` 组装与渲染、`geo-gap-diagnosis` 写诊断 | 单文件 HTML |
+| 2 采集 | 每题每平台 3 次，采完做完整性检查 | `geo-monitoring` | 采集目录 + 缺陷清单 |
+| 3 生成 HTML 报告 | 指标与报告数据 → 情感 → 诊断与行动 → 渲染 → 验证 | `geo-presales-report-builder` 编排、组装与渲染：`geo-metrics` 口径、`geo-gap-diagnosis` 写诊断 | 单文件 HTML |
 
 第三阶段内部的顺序是固定的：指标与报告数据 → 情感（必做）→ 诊断与行动（必做）→ 渲染 → 独立复算与前端对账。
 
-`geo-presales-pipeline` 把采集检查到渲染串起来，一条命令跑到下一个暂停点：
+`geo-presales-report-builder` 的驾驶脚本把采集检查到渲染串起来，一条命令跑到下一个暂停点（全链路见它的 `references/presales-flow.md`）：
 
 ```bash
 cd skills/geo-presales-report-builder
@@ -84,12 +83,11 @@ python3 skills/geo-article-polish/evals/e2e_mechanical_check.py   # 10 条用例
 
 | Skill | 负责 | 交给谁 |
 | --- | --- | --- |
-| `geo-prompt-selection-builder` | 业务范围、调研、约束条件、目标客户与场景、矩阵、主题、写题、校验导出、试跑后回写 | 采集与报告（`geo-monitoring`、`geo-presales-pipeline`） |
+| `geo-prompt-selection-builder` | 业务范围、调研、约束条件、目标客户与场景、矩阵、主题、写题、校验导出、试跑后回写 | 采集与报告（`geo-monitoring`、`geo-presales-report-builder`） |
 | `geo-monitoring` | 采集与采集检查；试跑、正式基线、日常采集与基线 HTML | 指标口径（`geo-metrics`）、诊断（`geo-gap-diagnosis`） |
 | `geo-metrics` | 品牌识别、正文清洗、引用抽取、引用来源分类、全部指标与样本范围 | 组装与渲染（report-builder）、结论撰写（诊断） |
-| `geo-presales-report-builder` | 数据层、情感与诊断接入、HTML 渲染、校验与对账 | 指标公式、采集、诊断内容 |
+| `geo-presales-report-builder` | 售前全链路编排与暂停点分派、数据层、情感与诊断接入、HTML 渲染、校验与对账 | 指标公式、采集、诊断内容 |
 | `geo-gap-diagnosis` | 售前「诊断与行动」素材与写法；售后缺口诊断与优化机会表 | 采集、指标口径、写内容本身 |
-| `geo-presales-pipeline` | 阶段顺序、断点续跑、暂停点分派 | 所有口径与实现都在被调 Skill |
 | `geo-article-research` | 关键词意图、GEO 画像、竞品核实、高引用页与推荐理由拆解 | 规划（`geo-article-plan`） |
 | `geo-article-plan` | Content Brief、结构、标题候选、逐篇大纲 | 写作（`geo-article-write`） |
 | `geo-article-write` | 按大纲写英文正文（标准版 / 品牌版 / 无营销知识库版） | 质检（`geo-article-polish`） |

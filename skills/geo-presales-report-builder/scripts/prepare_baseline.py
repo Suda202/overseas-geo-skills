@@ -21,8 +21,9 @@ config 沿用原 baseline-html.json 的写法（相对路径相对 config 所在
     domain_categories / multi_label_suffixes / allow_unjudged_domains / allow_lexicon_gaps / report_kind /
     changeability（changeability.csv，可选；不给时跑 difficulty 前自动现跑）/ extra_modules
 基线报告默认只出核心洞察、可见度、引用和问题明细（Suda 2026-11-27）；
-购物商品卡、情感、竞争与优化难度、诊断与行动四块要在 ``extra_modules`` 里写
-"shopping" / "sentiment" / "difficulty" / "diagnosis" 才出。
+情感 2026-12-11 起必出（Suda），不再看 extra_modules；
+购物商品卡、竞争与优化难度、诊断与行动三块要在 ``extra_modules`` 里写 "shopping" / "difficulty" / "diagnosis" 才出。
+旧 config 里写了 "sentiment" 照常认，不报错。
 不再使用的旧字段（platform_labels、hide_sections、sentiment、translations）会打印提示后忽略：情感与译文走
 run_pipeline 的暂停点，旧批次的键是按「意图|平台」写的，和现在的「市场|平台」对不上，要重新导出。
 
@@ -167,7 +168,9 @@ def prepare(cfg: dict) -> dict:
 
     t, comps = cfg["target"], cfg["competitors"]
     case = {"品牌名称": t["name"], "官方域名": t["official_domains"][0], "品类": cfg.get("category", ""),
-            "报告类型": cfg.get("report_kind") or "正式基线", "报告标题": cfg.get("title") or ""}
+            "报告类型": cfg.get("report_kind") or "正式基线", "报告标题": cfg.get("title") or "",
+            # 商品卡开关写进 Case（2026-12-11）：extra_modules 有 shopping 才开
+            "商品卡": "开" if "shopping" in cfg["extra_modules"] else "关"}
     for i, c in enumerate(comps, 1):
         case[f"竞品 {i}"], case[f"竞品 {i} 官网域名"] = c["name"], c["official_domains"][0]
     (out / "case.json").write_text(json.dumps(case, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -194,10 +197,9 @@ def pipeline_cmd(cfg: dict, platforms: list) -> list:
            "--questions", out / "questions.csv", "--case", out / "case.json", "--lexicon", out / "lexicon.json",
            "--out-dir", out, "--regions", cfg["region"], "--platforms", ",".join(platforms),
            "--source-limit", "0", "--target", cfg["target"]["name"], "--brand-name", name]
-    if "shopping" not in extra:  # 商品卡判定写「关」，购物商品卡模块和散在各处的商品卡数据都不出
-        cmd += ["--shopping-cards", "关"]
-    if "sentiment" in extra:  # 不传 --brands，run_pipeline 就跳过情感环节，报告不出情感模块
-        cmd += ["--brands", ",".join(show)]
+    cmd += ["--brands", ",".join(show)]  # 情感必出（Suda 2026-12-11）
+    if cfg.get("allow_missing_sentiment"):
+        cmd += ["--allow-missing-sentiment", str(cfg["allow_missing_sentiment"])]
     if cfg.get("allow_unjudged_domains"):
         cmd += ["--allow-unjudged-domains", str(cfg["allow_unjudged_domains"])]
     if cfg.get("allow_lexicon_gaps"):

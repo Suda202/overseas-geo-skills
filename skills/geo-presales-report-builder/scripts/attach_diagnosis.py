@@ -8,9 +8,11 @@ diagnosis.json 结构（字段都是可选的）：
     {"scope_note": "...",
      "module_insights": {"overview": {"headline": "...", "points": [...]}, ...},
                          # 键：overview / competition / sources / distribution / shopping
-     "topics": [{"topic", "priority", "status", "gap", "next"}],
+     "topics": [{"topic", "priority", "opt_priority", "opt_priority_basis", "gap": [短句, ...]}],
      "conflicts": [{"item", "ai_says", "site_says", "impact", "fix"}],
-     "missing_pages": [{"page", "for_topic", "evidence", "reference"}],
+     "missing_pages": [{"priority", "topic", "type", "page", "content", "where", "evidence", "reference", "check_note"}],
+     # 2026-12-11 起：gap 写 2–4 条短句；「做什么」不再写在 topics.next，并进行动清单的 content；
+     # check_note 是内部核对记录（查过哪些页、用什么词查），不显示。字数上限见 LENGTH_LIMITS，超了只警告。
      "actions": [{"action", "owner", "priority", "topic", "measure"}]}
 
 用法：
@@ -35,13 +37,88 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
+# 字数上限（不计空白和 ** 加粗标记），超了只警告不阻断（Suda 2026-12-11）。
+# 定法：表格每格是「一句结论 + 一条证据」能写下的长度；诊断卡是各模块唯一的结论层，放宽。
+# Ulike 12-11 版诊断模块正文 3748 字，主要来自主题诊断与行动清单重复写同一件事、核对过程写进正文，
+# 上限只兜底，不靠它压字数。
+LENGTH_LIMITS = {
+    "gap_item": 60,        # 差在哪每条
+    "gap_items": (2, 4),   # 差在哪条数
+    "page": 30,            # 要做什么（标题）
+    "content": 100,        # 写什么（常要列几项，和为什么同宽）
+    "evidence": 100,       # 为什么
+    "headline": 60,        # 诊断卡结论
+    "point": 120,          # 诊断卡每条
+    "points": (3, 4),      # 诊断卡条数
+}
+
+
+def text_len(value) -> int:
+    return len(re.sub(r"\s|\*\*", "", str(value or "")))
+
+
+def check_lengths(diagnosis: dict) -> None:
+    """非阻断自检：字数与写法（2026-12-11）。"""
+    lim = LENGTH_LIMITS
+    notes = []
+    topic_names = [str(t.get("topic") or "") for t in diagnosis.get("topics") or []]
+    for t in diagnosis.get("topics") or []:
+        name = t.get("topic")
+        gap = t.get("gap")
+        if isinstance(gap, str):
+            notes.append(f"主题「{name}」gap 是一段文字，改成 2–4 条短句的列表")
+        elif isinstance(gap, list):
+            lo, hi = lim["gap_items"]
+            if not lo <= len(gap) <= hi:
+                notes.append(f"主题「{name}」gap {len(gap)} 条，应 {lo}–{hi} 条")
+            for i, item in enumerate(gap, 1):
+                if text_len(item) > lim["gap_item"]:
+                    notes.append(f"主题「{name}」gap 第 {i} 条 {text_len(item)} 字，上限 {lim['gap_item']}")
+        if str(t.get("next") or "").strip():
+            notes.append(f"主题「{name}」还写了 next：「做什么」并进行动清单（content），topics 里不再写")
+    pages = diagnosis.get("missing_pages") or []
+    topic_fields = []
+    for i, row in enumerate(pages, 1):
+        topic = str(row.get("topic") or row.get("for_topic") or "")
+        topic_fields.append(topic)
+        if not topic and str(row.get("priority") or "") != "可选":
+            notes.append(f"行动清单第 {i} 条「{str(row.get('page'))[:20]}」没写 topic（对应哪个主题）")
+        for field in ("page", "content", "evidence"):
+            n = text_len(row.get(field))
+            if n > lim[field]:
+                notes.append(f"行动清单第 {i} 条 {field} {n} 字，上限 {lim[field]}"
+                             + ("；核对过程挪到 check_note" if field == "evidence" else ""))
+    for t in diagnosis.get("topics") or []:
+        name = str(t.get("topic") or "")
+        # 主题名本身可能带「、」（「肤色、毛发与身体状况适用」），按全名子串对，不按分隔符拆
+        if str(t.get("opt_priority") or t.get("priority") or "") in ("高", "中") and pages \
+                and not any(name and name in field for field in topic_fields):
+            notes.append(f"主题「{name}」优先级{t.get('opt_priority') or t.get('priority')}，行动清单里没有对应这个主题的行动")
+    for key, block in (diagnosis.get("module_insights") or {}).items():
+        if not isinstance(block, dict):
+            continue
+        if text_len(block.get("headline")) > lim["headline"]:
+            notes.append(f"诊断卡 {key} headline {text_len(block.get('headline'))} 字，上限 {lim['headline']}")
+        points = block.get("points") or []
+        lo, hi = lim["points"]
+        if not lo <= len(points) <= hi:
+            notes.append(f"诊断卡 {key} points {len(points)} 条，应 {lo}–{hi} 条")
+        for i, p in enumerate(points, 1):
+            if text_len(p) > lim["point"]:
+                notes.append(f"诊断卡 {key} 第 {i} 条 {text_len(p)} 字，上限 {lim['point']}")
+    if notes:
+        print(f"警告：诊断写法与字数（diagnosis-writing.md「篇幅」）{len(notes)} 处：")
+        for n in notes:
+            print(f"  - {n}")
+
+
 def check_missing_pages(diagnosis: dict) -> None:
     """非阻断自检：写「新建」的行动要说明已核对现有站点。"""
     rows = diagnosis.get("missing_pages") or []
     suspects = []
     for i, row in enumerate(rows, start=1):
         page = str(row.get("page") or "")
-        evidence = str(row.get("evidence") or "")
+        evidence = str(row.get("evidence") or "") + str(row.get("check_note") or "")
         if ("新建" in page or "新增" in page) and not any(k in evidence for k in ("已查", "核对", "现有页", "现有")):
             suspects.append((i, page[:48]))
     if suspects:
@@ -144,9 +221,10 @@ def iter_texts(diagnosis: dict):
                 yield f"诊断卡 {name} 第 {i} 条", str(pt)
     for t in diagnosis.get("topics") or []:
         for field in ("gap", "next", "opt_priority_basis", "changeability_basis"):
-            yield f"主题「{t.get('topic')}」{field}", str(t.get(field) or "")
+            value = t.get(field)
+            yield f"主题「{t.get('topic')}」{field}", "；".join(map(str, value)) if isinstance(value, list) else str(value or "")
     for i, row in enumerate(diagnosis.get("missing_pages") or [], 1):
-        for field in ("page", "evidence"):
+        for field in ("page", "content", "evidence"):
             yield f"行动清单第 {i} 条 {field}", str(row.get(field) or "")
 
 
@@ -168,7 +246,8 @@ def check_claims(report: dict, diagnosis: dict, extra_prompts: dict | None = Non
         else:
             n, scope = c["named_hit"], f"点名题 {c['named']} 条回答里"
         for field in ("gap", "next", "opt_priority_basis", "changeability_basis"):
-            text = str(t.get(field) or "")
+            value = t.get(field)
+            text = "；".join(map(str, value)) if isinstance(value, list) else str(value or "")
             m = NOT_SEEN.search(text)
             if n and m:
                 print(f"警告：主题「{t.get('topic')}」{scope}有 {n} 条提到目标品牌，{field} 却写「{m.group(0)}」，"
@@ -215,6 +294,7 @@ def main() -> int:
     report["diagnosis"] = diagnosis
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     check_missing_pages(diagnosis)
+    check_lengths(diagnosis)
     extra = prompts_from_difficulty(report, args.difficulty) if args.difficulty else None
     check_claims(report, diagnosis, extra)
     check_shopping_insight(report, diagnosis)

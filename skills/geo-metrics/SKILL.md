@@ -29,7 +29,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 | 识别对账：按报告同一套识别列出词表内品牌的漏判候选（近似拼写、空格变体）和误判候选（标准名带大写、命中全是小写），出 summary.json / candidates.csv / report.md 给人复核 | `scripts/reconcile_brand_recognition.py` |
 | 品牌情感：抽句子、拆原子 Claim、两趟聚类（Claim → Attribute → Theme）、回装、算正向情感占比（按品牌、平台、属性、主题） | 正向占比计算只在 `scripts/geo_presales_core/sentiment.py`（Claim 信号去重、正向 ÷（正向 + 负向）、跨平台等权），`sentiment_sentences.py claims-metrics` 和报告接入 `attach_sentiment.py` 都调它；流程脚本 `scripts/sentiment_sentences.py`；做法见 [sentiment.md](references/sentiment.md)，结构和统计口径见 [claim-layer-contract.md](references/claim-layer-contract.md)，正负怎么判见 [judgment-rules.md](references/judgment-rules.md) |
 
-情感里拆 Claim 和两趟聚类是语义判断，由模型按 [sentiment.md](references/sentiment.md) 做，拿不准的交人裁决；抽句子、回装和统计由脚本做。组装和渲染报告归 `geo-presales-report-builder`（本地出售前 HTML 报告从 `geo-presales-pipeline` 进）和 `geo-monitoring` 的基线报告。
+情感里拆 Claim 和两趟聚类是语义判断，由模型按 [sentiment.md](references/sentiment.md) 做，拿不准的交人裁决；抽句子、回装和统计由脚本做。组装和渲染报告归 `geo-presales-report-builder`（本地出售前 HTML 报告也从它进，全链路见它的 references/presales-flow.md）和 `geo-monitoring` 的基线报告。
 
 ## 品牌词表
 

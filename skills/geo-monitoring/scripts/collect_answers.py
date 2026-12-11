@@ -3,7 +3,11 @@
 直接调 Scrapeless AI Scraper API（创建任务 → 轮询结果），产出 report-builder 和
 同目录 audit_crawl_integrity.py 直接能读的目录：
 
-    <collect>/scraper.<平台>/<REGION>/<NNNN>.json      NNNN = 题库行号（从 1 起）
+    <collect>/scraper.<平台>/<REGION>/<NNNN>.json      NNNN = 题库行号（从 1 起），第 1 次
+    <collect>/scraper.<平台>/<REGION>/<NNNN>-rK.json   第 K 次（K ≥ 2），每次独立会话
+
+每题每平台默认跑 3 次（--repeats，Suda 2026-12-11：售前、试跑都 3 次，有额外要求再传）。
+第 1 次沿用 NNNN.json，旧的 1 次目录可以直接续采到 3 次。
 
 每个文件是 Scrapeless 结果接口的原始返回（{"status", "task_result"}），与 Go 版试点
 （已归档到 90-历史归档/scrapeless-demo）落盘格式一致，历史采集目录可直接续采。
@@ -168,8 +172,16 @@ def gateway_headers() -> dict:
     return {str(k): str(v) for k, v in h.items()} if isinstance(h, dict) else {}
 
 
+DEFAULT_REPEATS = 3
+
+
 def cell_path(out: Path, platform: str, region: str, qid: str) -> Path:
+    """qid 可以带运行序号：0001 是第 1 次，0001-r2 是第 2 次（report-builder 认同一写法）。"""
     return out / f"scraper.{platform}" / region / f"{qid}.json"
+
+
+def run_ids(qid: str, repeats: int) -> list[str]:
+    return [qid] + [f"{qid}-r{k}" for k in range(2, repeats + 1)]
 
 
 def http_json(method: str, path: str, payload, timeout: float):
@@ -299,9 +311,10 @@ def collect_cell(cell: tuple[str, str, str], query: str, out: Path, args, contra
     return False, reason
 
 
-def scan(out: Path, questions: list[dict], platforms: list[str], regions: list[str], contract: dict) -> dict:
-    return {(p, r, q["qid"]): judge_file(cell_path(out, p, r, q["qid"]), p, q["query"], contract)
-            for p in platforms for r in regions for q in questions}
+def scan(out: Path, questions: list[dict], platforms: list[str], regions: list[str], contract: dict,
+         repeats: int = 1) -> dict:
+    return {(p, r, run): judge_file(cell_path(out, p, r, run), p, q["query"], contract)
+            for p in platforms for r in regions for q in questions for run in run_ids(q["qid"], repeats)}
 
 
 def load_manifest(out: Path) -> dict:
@@ -319,7 +332,7 @@ def write_manifest(out: Path, args, questions, platforms, regions, cells, unreco
         "question_count": len(questions),
         "platforms": platforms,
         "regions": regions,
-        "repeats": 1,
+        "repeats": args.repeats,
         "web_search": args.web_search,
         "shopping": args.shopping,
         **({"copilot_mode": args.copilot_mode} if "copilot" in platforms else {}),
@@ -360,6 +373,8 @@ def main() -> int:
     parser.add_argument("--grok-mode", default="MODEL_MODE_AUTO",
                         choices=["MODEL_MODE_AUTO", "MODEL_MODE_FAST", "MODEL_MODE_EXPERT"],
                         help="Grok 模式，默认 MODEL_MODE_AUTO（与网页版默认一致）")
+    parser.add_argument("--repeats", type=int, default=DEFAULT_REPEATS,
+                        help="每题每平台每区域跑几次（默认 3，每次独立会话；第 K 次落盘 NNNN-rK.json）")
     parser.add_argument("--concurrency", type=int, default=10)
     parser.add_argument("--max-attempts", type=int, default=6, help="每格最多尝试次数（含首次）")
     parser.add_argument("--timeout", type=float, default=300, help="单次尝试的轮询上限（秒）")
@@ -377,7 +392,10 @@ def main() -> int:
         print(f"题库不存在：{args.questions}", file=sys.stderr)
         return 2
     questions = load_questions(args.questions)
-    by_qid = {q["qid"]: q["query"] for q in questions}
+    if args.repeats < 1:
+        print("--repeats 至少 1", file=sys.stderr)
+        return 2
+    by_qid = {run: q["query"] for q in questions for run in run_ids(q["qid"], args.repeats)}
     raw_platforms = ALL_PLATFORMS if args.platforms.strip().lower() == "all" else args.platforms
     platforms = [p.strip().removeprefix("scraper.") for p in raw_platforms.split(",") if p.strip()]
     regions = [r.strip().upper() for r in args.regions.split(",") if r.strip()]
@@ -387,7 +405,7 @@ def main() -> int:
         print(f"平台 {unknown} 没有字段契约（integrity D7），先在 platform-contract.json 登记再采", file=sys.stderr)
         return 2
 
-    cells = scan(args.out, questions, platforms, regions, contract)
+    cells = scan(args.out, questions, platforms, regions, contract, args.repeats)
     unrecoverable = {tuple(x["cell"]): x["reason"] for x in load_manifest(args.out).get("unrecoverable", [])}
     if args.retry_unrecoverable:
         for cell in list(unrecoverable):
@@ -397,7 +415,7 @@ def main() -> int:
     todo = [cell for cell, (ok, _) in cells.items() if not ok and cell not in unrecoverable]
     valid = sum(1 for ok, _ in cells.values() if ok)
     print(f"题库 {len(questions)} 题 × 平台 {len(platforms)}（{','.join(platforms)}）× 区域 "
-          f"{len(regions)}（{','.join(regions)}）× 1 次 = {len(cells)} 格；"
+          f"{len(regions)}（{','.join(regions)}）× {args.repeats} 次 = {len(cells)} 格；"
           f"已有效 {valid}，已登记移出 {len(unrecoverable)}，待采 {len(todo)}")
 
     if args.check_only:
@@ -439,7 +457,7 @@ def main() -> int:
             dst = args.out / "_collector" / "unrecoverable" / f"scraper.{cell[0]}" / cell[1] / src.name
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(src), str(dst))
-    cells = scan(args.out, questions, platforms, regions, contract)
+    cells = scan(args.out, questions, platforms, regions, contract, args.repeats)
     state = "halted" if fatal else "completed"
     manifest = write_manifest(args.out, args, questions, platforms, regions, cells, unrecoverable, state)
     print(f"有效 {manifest['valid_cells']}/{manifest['planned_cells']}；采集目录 {args.out}")

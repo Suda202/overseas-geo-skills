@@ -15,10 +15,10 @@
         [--regions US] [--platforms chatgpt,gemini,aimode,overview] [--dry-run]
 
 采集目录不存在时停在阶段 -1,打印 collect_answers.py 的采集命令(付费,不代跑)。
-不带 --brands/--target 时售后基线跳过情感环节;售前诊断报告必带,缺了在开跑前暂停
+情感模块必出(Suda 2026-12-11,售前诊断与售后基线都是):缺 --brands/--target 时开跑前暂停
 (确实不出加 --allow-missing-sentiment "<理由>")。
-商品卡默认不出:未传 --shopping-cards 开时,不出购物商品卡模块、核心洞察的商品卡提及率和回答详情里的
-商品卡;本次采集一张带目录的商品卡都没有时,写了开也不出(见 render-spec「模块显隐」)。
+商品卡开关:--shopping-cards 优先;没传时读题库 config.shopping_cards(--case 给 v8 题库时带入,任一产品线为开就开),
+都没有默认关。关时不出购物商品卡模块、核心洞察的商品卡提及率和回答详情里的商品卡;本次采集一张带目录的商品卡都没有时,写了开也不出(见 render-spec「模块显隐」)。
 翻译环节按 translation-batches 目录是否就绪自动接入,缺席不阻塞主链。
 数据统计(阶段 2)完就备诊断素材(阶段 2d):读数 → 只改官网的障碍 → 竞争与优化难度 → 素材包,
 都在 <out-dir>/diagnosis-prep/;售前诊断报告缺 --diagnosis 时停在阶段 5d,按素材包写 diagnosis.json。
@@ -107,7 +107,8 @@ def stage_collect(args) -> None:
     if not args.regions:
         raise SystemExit("[-1 采集] 采集目录还没建好，必须传 --regions(如 US 或 SG,MY)")
     base = [sys.executable, COLLECTOR, "--questions", args.questions,
-            "--out", args.collect, "--regions", args.regions, "--platforms", args.platforms]
+            "--out", args.collect, "--regions", args.regions, "--platforms", args.platforms,
+            "--repeats", str(args.repeats)]
     printable = " ".join(str(c) for c in base)
     print(f"→ [-1 采集检查] {printable} --check-only")
     if args.dry_run and not args.collect.exists():
@@ -181,6 +182,9 @@ def resolve_case(args) -> None:
     # Case 输入合同 v2 不收品类，选词把推出来的品类名写在 config.category_label
     if config.get("category_label") and not fields.get("品类"):
         fields = {**fields, "category_label": config["category_label"]}
+    # 选词对每条产品线判的商品卡开关一并带给报告（2026-12-11 Suda）：命令行没传 --shopping-cards 时按它出不出
+    if config.get("shopping_cards") and not fields.get("商品卡"):
+        fields = {**fields, "商品卡": config["shopping_cards"]}
     derived = args.out_dir / "case.json"
     derived.write_text(json.dumps(fields, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"✓ [Case] 从 v8 题库取 Case 字段（config.case_fields，缺时用 config 顶层字段）→ {derived}")
@@ -517,7 +521,7 @@ def main() -> int:
     parser.add_argument("--case", type=Path, required=True)
     parser.add_argument("--lexicon", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
-    parser.add_argument("--brands", help="展示品牌(含目标),与词表标准名一致;售前诊断报告必填,售后基线缺省跳过情感环节")
+    parser.add_argument("--brands", help="展示品牌(含目标),与词表标准名一致;情感必出,必填(确实不出用 --allow-missing-sentiment)")
     parser.add_argument("--target", help="目标品牌标准名")
     parser.add_argument("--theme-keywords", type=Path,
                         help="主题关键词表 JSON;换品类必传,否则主题矩阵落空")
@@ -536,7 +540,7 @@ def main() -> int:
     parser.add_argument("--diagnosis-prep", action="store_true",
                         help="非售前诊断报告(正式基线)也在统计完备诊断素材;售前诊断报告总是备")
     parser.add_argument("--allow-missing-sentiment", default="", metavar="理由",
-                        help="售前诊断报告确实不出情感模块时写理由放行")
+                        help="确实不出情感模块时写理由放行(情感默认必出)")
     parser.add_argument("--allow-missing-diagnosis", default="", metavar="理由",
                         help="售前诊断报告确实不出「诊断与行动」时写理由放行")
     parser.add_argument("--allow-incomplete-collect", default="", metavar="理由",
@@ -551,6 +555,8 @@ def main() -> int:
     parser.add_argument("--source-limit", type=int,
                         help="引用域名/页面榜单条数,透传给 build_report_data;缺省售前 Top 20,0 为全量(售后)")
     parser.add_argument("--regions", help="逗号分隔区域:新采集时必填(决定采哪些国家),同时透传给 build_report_data")
+    parser.add_argument("--repeats", type=int, default=3,
+                        help="每题每平台跑几次,默认 3(Suda 2026-12-11);重出只跑了 1 次的旧报告传 1")
     parser.add_argument("--platforms", default="chatgpt,gemini,aimode,overview",
                         help="新采集时的平台,默认售前四平台 ChatGPT/Gemini/AI Mode/AIO")
     parser.add_argument("--brand-name", help="输出 HTML 文件名用的品牌名,缺省 report")
@@ -564,15 +570,14 @@ def main() -> int:
 
     try:
         resolve_case(args)
-        if (case_report_kind(args.case) == "售前诊断" and not (args.brands and args.target)
-                and not args.allow_missing_sentiment and not args.dry_run):
+        # 情感模块必出，不分报告类型（Suda 2026-12-11；此前只拦售前诊断）
+        if not (args.brands and args.target) and not args.allow_missing_sentiment and not args.dry_run:
             raise Pause(
-                "售前诊断报告的「情感」是必做模块，缺 --brands/--target。"
+                "「情感」是必出模块，缺 --brands/--target。"
                 "按展示品牌传 --brands \"目标,配置1,配置2,配置3\" --target <目标品牌标准名> 后重跑；"
                 "确实不出时加 --allow-missing-sentiment \"<理由>\"。")
-        if (case_report_kind(args.case) == "售前诊断" and not (args.brands and args.target)
-                and args.allow_missing_sentiment):
-            print(f"⚠ 售前诊断报告缺情感，已按 --allow-missing-sentiment 放行:{args.allow_missing_sentiment}")
+        if not (args.brands and args.target) and args.allow_missing_sentiment:
+            print(f"⚠ 报告缺情感，已按 --allow-missing-sentiment 放行:{args.allow_missing_sentiment}")
         stage_collect(args)
         if not args.collect.exists():
             raise Pause(f"采集目录 {args.collect} 不存在(dry-run 到此为止)")

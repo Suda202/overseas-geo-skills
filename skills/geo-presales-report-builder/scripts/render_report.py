@@ -510,10 +510,11 @@ def shopping_switch(data: dict) -> dict:
     if total_cards == 0:
         return {"enabled": False, "basis": f"本次采集没有商品卡（开关：{declared or '未传，默认关'}）",
                 "no_field_platforms": no_field}
+    source = str(meta.get("shopping_cards_source") or "显式开关")
     if declared in ("开", "on"):
-        return {"enabled": True, "basis": "显式开关：开", "no_field_platforms": no_field}
+        return {"enabled": True, "basis": f"开关：开（{source}）", "no_field_platforms": no_field}
     if declared in ("关", "off"):
-        return {"enabled": False, "basis": "显式开关：关", "no_field_platforms": no_field}
+        return {"enabled": False, "basis": f"开关：关（{source}）", "no_field_platforms": no_field}
     return {"enabled": False, "basis": "默认关（未传 --shopping-cards 开）", "no_field_platforms": no_field}
 
 

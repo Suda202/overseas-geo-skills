@@ -1,9 +1,9 @@
 ---
 name: geo-presales-report-builder
-description: This skill should be used when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility, shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Do not use it to define metric calibers or to write report conclusions by hand.
+description: This skill should be used when running the full overseas GEO presales flow end to end (evaluation Case → Prompt generation → Scrapeless collection → crawl integrity → sentiment → HTML report, or resuming it from any intermediate stage; it owns the stage order and tells you which skill to invoke at each pause point — 售前全流程、跑售前报告、从采集目录续跑) and when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility, shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Do not use it to define metric calibers or to write report conclusions by hand.
 metadata:
   author: Overseas GEO Project
-  version: "2.23.0"
+  version: "2.29.0"
 ---
 
 # 海外 GEO 售前诊断报告生成
@@ -12,25 +12,26 @@ metadata:
 
 ## 负责什么／不负责什么
 
-负责：把「采集目录 + Case 记录」变成一份可直接给客户看的单文件 HTML 报告。读取 Scrapeless 采集 JSON、按国家/平台/主题切分、复用后端指标管线算全部指标、渲染 HTML。
+负责：售前全链路编排（Case → 生词 → 采集 → 报告，从任一中间阶段续跑，每个暂停点请哪个 skill 出场，见 [presales-flow.md](references/presales-flow.md)；2026-12-11 并入原 `geo-presales-pipeline`）；把「采集目录 + Case 记录」变成一份可直接给客户看的单文件 HTML 报告。读取 Scrapeless 采集 JSON、按国家/平台/主题切分、复用后端指标管线算全部指标、渲染 HTML。
 
 不负责：采集和采集数据的可信度校验（走 `geo-monitoring`，本 skill 的前置步骤）、情感判读的规则（走 `geo-metrics`）。
 
-**所有报告用同一个模板。** 售前诊断报告（3 次试跑就是售前诊断，不另设类型）和售后正式基线报告是同一套渲染，只差 Case 里的「报告类型」「报告标题」和每题次数。基线报告的输入准备与流程见 [baseline-report.md](references/baseline-report.md)。
+**所有报告用同一个模板。** 售前诊断报告（每题每平台 3 次，售后试跑也是这份报告）和售后正式基线报告（7 次）是同一套渲染，只差 Case 里的「报告类型」「报告标题」和每题次数。基线报告的输入准备与流程见 [baseline-report.md](references/baseline-report.md)。
 
 - 模板文件：`assets/report.js`、`assets/report-engine.js`、`assets/report-extra.css` 与 `scripts/render_report.py`。样板是 Botslab G980H 的售前报告预览（项目内评测数据目录）。不为某个客户另做一版模板。
 - 模块顺序：数据筛选 → 核心洞察 → 可见度 → 购物商品卡 → 引用 → 情感 → 附录 问题明细。没有商品卡或情感数据时，对应模块和散在各处的数据一起不出，后面的模块顺延编号（规则见 render-spec「模块显隐」）。
 
 各模块的默认显隐：
 
-- **购物商品卡**：默认不出。要出传 `--shopping-cards 开`，且本次采集至少有一张带目录的商品卡。
-- **基线报告**：默认不出购物商品卡、情感、竞争与优化难度、诊断与行动四块；要出，在 config 的 `extra_modules` 里写明。要出诊断，`extra_modules` 写 `diagnosis`。
+- **购物商品卡**：开关先看命令行 `--shopping-cards`；没传时读题库 `config.shopping_cards`（`--case` 给 v8 题库时由 run_pipeline 带入 Case「商品卡」，任一产品线为「开」就开，「试跑后定」按关并警告）；都没有默认关。开了还要本次采集至少有一张带目录的商品卡。
+- **基线报告**：情感必出；默认不出购物商品卡、竞争与优化难度、诊断与行动三块，要出在 config 的 `extra_modules` 里写明。要出诊断，`extra_modules` 写 `diagnosis`。
 - **诊断素材**：数据统计（阶段 2）完，流水线自动跑读数、只改官网的障碍、竞争与优化难度和素材包，写到 `<out-dir>/diagnosis-prep/`（阶段 2d）；售前诊断报告总是跑，正式基线写了 `extra_modules: diagnosis` 才跑。
 - **竞争与优化难度**：给了 `--difficulty`（geo-gap-diagnosis `difficulty.py` 的输出）时多出这个模块。`scripts/attach_difficulty.py` 只把档位写成品牌方看得懂的话，不重新判（render-spec「竞争与优化难度」）。
 - **诊断与行动**：售前诊断报告必带诊断。`--diagnosis` 是分析师按 geo-gap-diagnosis 的 diagnosis-writing.md 写的 `diagnosis.json`，缺了流水线在阶段 5d 暂停，并给出 2d 素材包的位置；确实不出加 `--allow-missing-diagnosis "<理由>"`。有诊断时出「诊断与行动」模块，四个模块末尾各加一张「诊断」卡，作为该模块唯一的结论，模板里没有别的结论卡。
 
 ## 开始前读取
 
+0. [售前全链路](references/presales-flow.md)——**从 Case、题库或采集目录开始跑售前报告时先读**：从哪一段进、采集参数、暂停点指挥表、完成标准。
 1. [多市场实施的坑清单](references/multi-market-pitfalls.md)——**一条报告覆盖多个国家或两条以上产品线时先读**。题库按市场写的重复提示词、采集文件命名、配置竞品按产品线挂、问题明细的地区过滤、单平台结论、域名判读与商品卡字段完整度，都在这份里。
 2. [数据接口契约](references/report-data-contract.md)——数据层与渲染层之间唯一的接口，改动任何一侧前必须先读。
 3. [渲染规范](references/render-spec.md)——正文/pill/表格/商品卡的渲染规则、部署体积陷阱与验证方式,改 `report.js`、`report-extra.css` 或 markdown 转换前必读。
@@ -43,9 +44,9 @@ metadata:
 
 | 输入 | 必需 | 说明 |
 |---|---|---|
-| 采集目录 | 是 | `<collect>/scraper.<platform>/<REGION>/<NNNN>.json`。区域目录名不限，按实际存在的读。新采集用 `geo-monitoring/scripts/collect_answers.py`（项目唯一采集实现，直连 Scrapeless API，`--dry-run` 先报调用量；平台网关地址用 `SCRAPELESS_BASE_URL` 配置），用法见 `geo-presales-pipeline` 第 3 步 |
+| 采集目录 | 是 | `<collect>/scraper.<platform>/<REGION>/<NNNN>.json`。区域目录名不限，按实际存在的读。新采集用 `geo-monitoring/scripts/collect_answers.py`（项目唯一采集实现，直连 Scrapeless API，`--dry-run` 先报调用量；平台网关地址用 `SCRAPELESS_BASE_URL` 配置），用法见 [presales-flow.md](references/presales-flow.md)「第 3 步：采集」 |
 | 题库 CSV | 是 | 至少含 `query / question_zh / topic / diagnosis_intent / tags / question_types`，行序即题号 |
-| Case 记录 | 是 | 品牌、官网域名、配置竞品及其域名（数量不限，可用「竞品 N 主题」按产品线各挂）、品类 |
+| Case 记录 | 是 | 品牌、官网域名、配置竞品及其域名（数量不限，可用「竞品 N 主题」按产品线各挂）、品类、商品卡（`"开"` / `"关"`，或选词题库的 `[{product_line, status, basis}]`；判法照选词：消费类实体商品开，软件/SaaS/服务/房地产关，工业工程类售前关。手写 Case 也要写，不写按关并警告） |
 | 品牌词表 | 建议 | 开放品牌集，决定声量份额分母的覆盖度 |
 | 域名类别缓存 | 建议 | 引用来源分类，缺省时未登记域名会落到「其他」 |
 
@@ -106,7 +107,7 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
      --domain-cache ../geo-metrics/assets/domain-categories.json --out <输出>/report-data.json
    ```
 
-5. **情感判读（Claim 层；售前诊断报告必做，缺 `--brands`/`--target` 时驾驶脚本开跑前暂停；售后基线缺省不出情感模块）**：
+5. **情感判读（Claim 层；必出，缺 `--brands`/`--target` 时驾驶脚本开跑前暂停）**：
 
    走 `geo-metrics` 情感的四层结构 `answer → evidence_text → Claim → Attribute → Theme`（契约见 [Claim 层契约](../geo-metrics/references/claim-layer-contract.md)，**不必再读本 skill 的句级交接契约**）。
 
@@ -243,7 +244,7 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
 
 参与计算的品牌 = 目标品牌 + 全部配置竞品 + 开放品牌词表命中的品牌（单品类通常在几十到上百个）。声量份额与平均提及位置的分母都是这一整集，**不是只有展示的几个**。
 
-前端每个榜单**只展示本主题所属产品线的品牌**：本品和配置竞品必留，另按提及率取前 4 个开放品牌。用 Case 的「竞品 N 主题」限定配置竞品只在哪些主题的切片里出现；未限定则所有主题都展示。全部主题切片与「类型:X」意图切片展示全部配置竞品。其余品牌仍进声量分母。**情感模块（正负向占比、竞品情感矩阵）与可见度共用同一品牌集**（`slice.brand_display`），没判读的品牌显示「—」；情感总览条的品牌顺序与 `sentiment.matrix.rows` 一样按正向占比从大到小。
+前端每个榜单**只展示本主题所属产品线的品牌**：本品和配置竞品（1–3 个）必留，按提及率补开放品牌到合计 7 个。用 Case 的「竞品 N 主题」限定配置竞品只在哪些主题的切片里出现；未限定则所有主题都展示。全部主题切片与「类型:X」意图切片展示全部配置竞品。其余品牌仍进声量分母。**情感模块（正负向占比、竞品情感矩阵）与可见度共用同一品牌集**（`slice.brand_display`），没判读的品牌显示「—」；情感总览条的品牌顺序与 `sentiment.matrix.rows` 一样按正向占比从大到小。
 
 ## 切片与交互
 
@@ -265,7 +266,7 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
 - **商品卡逐条核查**:客户会直接问「所有涉及商品卡的回答详情渲染都正常了吗」,交付前把含商品表的回答全部过一遍(中英文两版),不只抽查一条。
 - 报告里出现的每个数字都能在 `report-data.json` 里定位到：单选组合对应预算切片；多选组合由 `report-engine.js` 从 `facts` 现算，公式与切片同一套，`check_engine_parity.js` 退出码为 0 才算定位得到。前端不得另造指标。
 - `meta.questions` 每题必须带 `intent`(从题库 `diagnostic_intent` 映射的中文标签):明细表的情感列、切片过滤都靠它,缺失时明细正向情感占比列会整列显示「—」(实例见 [案例备注](references/case-notes.md))。
-- 情感没判读（`meta.sentiment_claims_status` 不是 complete）或判读完一条正负信号都没有：报告不出情感模块、问题明细的正向情感占比列和抽屉里的情感，不许用占位数字冒充。**售前诊断报告的情感必做**，流水线开跑前就会拦缺 `--brands`/`--target` 的情况。商品卡默认不出（未传 `--shopping-cards 开`），或本次采集一张带目录的商品卡都没有时同样不出。
+- 情感没判读（`meta.sentiment_claims_status` 不是 complete）或判读完一条正负信号都没有：报告不出情感模块、问题明细的正向情感占比列和抽屉里的情感，不许用占位数字冒充。**情感必出**（售前诊断与售后基线都是，Suda 2026-12-11），流水线开跑前就会拦缺 `--brands`/`--target` 的情况；上面两种「不出」是数据真没有时的兜底。商品卡开关为关（命令行与题库都没给开），或本次采集一张带目录的商品卡都没有时同样不出。
 - 产物归档到 `10-售前诊断报告/评测数据/<品牌名>/` 对应任务目录，与可见度统计并列。
 
 ## 已知边界
@@ -273,6 +274,6 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
 - **引用来源的展示类别固定 7 类**：自有网站 / 竞品网站 / 社交平台 / 媒体网站 / 新闻稿平台 / 机构网站 / 其他。以《引用来源分类》定义为准，不得增删。两条最容易搞错的边界：**目标品牌与全部竞品（配置竞品 + 开放竞品）的官网都进「自有网站」/「竞品网站」，不限于本批配置的那几个**——开放竞品的官网域名靠 `infer_brand_domains.py` 从引用来源推断、推不出的联网搜索补全；**未命中默认类别的企业网站（含其他厂商官网、母公司站）归「其他」**——注意母公司站不算产品官网（如 tencent.com 不是 WeTV 的官网，WeTV 是 wetv.vip）。`corporate_site`（企业网站）类别已取消，遇到历史值按「其他」处理。
 - 引用来源类别依赖 `geo-metrics/assets/domain-categories.json` 的判读覆盖度。未判读的引用超过 5% 时数据层停下（门禁），不会再悄悄落进「其他」；放行时理由记在 `meta.source_classification`。
 - 开放品牌集是词表驱动的，词表没收录的品牌不会进入声量分母。补充词表要重新跑数据层。
-- 前端每个榜单只展示本主题所属产品线的品牌（目标 + 该线配置竞品 + 按提及率前 4 个开放品牌，`build_report_data.py` 的 `TOP_OPEN_BRANDS`），是为了可读性；其余品牌仍进声量分母。需要完整分布时看 `report-data.json` 的 `competition` 与 `matrix`。
+- 前端每个榜单只展示本主题所属产品线的品牌（目标 + 该线配置竞品 + 按提及率补的开放品牌，合计 7 个，`build_report_data.py` 的 `DISPLAY_BRAND_TOTAL`），是为了可读性；其余品牌仍进声量分母。需要完整分布时看 `report-data.json` 的 `competition` 与 `matrix`。
 - **只有一个平台时平台 × 品牌矩阵整块不出**：判据是 `meta.platforms`，见 render-spec「模块显隐」。
 - 域名判读的 `geo-metrics/assets/domain-categories.json` 只接受 `media_review` / `ugc` / `institutional` / `press_release` / `other`；品牌官网由 Case + 词表的 `official_domains` 判定，不要往缓存里写 `competitor`。
