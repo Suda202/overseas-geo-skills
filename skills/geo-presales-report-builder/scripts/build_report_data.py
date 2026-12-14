@@ -9,11 +9,8 @@
 1. **复用后端指标实现**：可见度 / 声量 / 平均提及位置 / 引用，全部走
    ``geo_presales_core`` 的 ``prepare_answers`` 与 ``compute_metrics``，
    不重写任何指标逻辑。品牌识别唯一入口是 ``util.find_alias_spans``。
-2. **绕过输入校验层**：``normalize_config`` / ``normalize_question_bank`` 硬性
-   拒绝非美国市场和非 ChatGPT 平台（config.py:139-147）。本任务为 MY + SG
-   两个市场、AIO/Gemini/ChatGPT/Perplexity 四个平台，因此这里直接构造它们
-   产出的内部结构（``config`` 与 ``question_bank`` 两个 dict 的最终形态），
-   再交给后端函数使用。
+2. **直接构造内部结构**：报告支持多市场、多平台，这里直接构造 ``config`` 与
+   ``question_bank`` 两个 dict 的最终形态，再交给后端函数使用。
 3. **区域维度**：``compute_metrics`` 本身没有国家概念。按 (region, platform,
    topic) 组合分别取样本子集跑，切片键见契约。
 4. **空答案不进分母**：正文 strip 后为空 → ``analysis_eligible=False`` →
@@ -482,7 +479,7 @@ def _name_tokens_subset(a: str, b: str) -> bool:
 
 def build_config(case: dict, topics: list[str], lexicon_entries: list[dict],
                  domain_cache: dict | None = None, case_sensitive=(), competitor_sites=()) -> dict:
-    """构造 config（normalize_config 的内部产物形态）。
+    """构造 config（后端指标函数使用的内部结构）。
 
     对象集 = 目标品牌 + Case 里的配置竞品（数量不限）+ 词表中的开放品牌。
     词表中命中目标/配置竞品的条目只做别名与域名合并，不重复计入。

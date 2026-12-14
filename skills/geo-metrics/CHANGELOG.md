@@ -1,5 +1,9 @@
 # geo-metrics 更新记录
 
+## 1.10.1（2026-12-14）
+
+- 删除无调用方的题库与配置校验旧实现（`questions.py`、`crawler.import_crawl`、`config.normalize_config` 及其辅助函数）。core 的配置模块只保留 `all_objects`。
+
 ## 1.10.0（2026-12-14）
 
 - 词表默认用品牌名做别名。可显式关闭，避免把普通词当成品牌。

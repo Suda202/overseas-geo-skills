@@ -79,6 +79,6 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 
 第二期（2026-11-10）已收进：逐品牌引用份额、逐题读数（`metrics.question_object_stats`）、引用抽取与计次（`citations.py`）、平台正文字段表（`crawler.ANSWER_FIELD`）、品牌词表读取（`lexicon.py`）、竞品站点名单（词表顶层 `competitor_site_domains`）；监测基线已不打统计补丁。
 
-2026-11-18 收进：引用域名补判的脚本与数据（原 geo-presales-report-builder 的 `assets/domain-*`、`category-taxonomy.json`、`brand_lexicon.*` 与 5 个脚本）、试跑品牌计数（原 geo-monitoring `trial_brand_count.py`）、题库与试跑目录读法（原 `changeability_domains.py` 里的 Resolver 等，现 `runs.py`）。仍留在原 skill、只调用 core 的：`changeability_domains.py`（可改变性是选词与监测的判断规则，不是指标）、`build_report_data.py` 与 `prepare_baseline.py`（报告组装；`build_baseline_html.py` 2026-11-20 已删）、`verify_report_data.py`、`audit_independent.py`（报告独立复算）。
+2026-11-18 收进：引用域名补判的脚本与数据（原 geo-presales-report-builder 的 `assets/domain-*`、`category-taxonomy.json`、`brand_lexicon.*` 与 5 个脚本）、试跑品牌计数（原 geo-monitoring `trial_brand_count.py`）、题库与试跑目录读法（原 `changeability_domains.py` 里的 Resolver 等，现 `runs.py`）。仍留在原 skill、只调用 core 的：`changeability_domains.py`（可改变性是选词与监测的判断规则，不是指标）、`build_report_data.py` 与 `prepare_baseline.py`（报告组装；`build_baseline_html.py` 2026-11-20 已删）、`verify_report_data.py`。
 
 刻意保留的第二份实现：`verify_report_data.py`（独立复算，用来抓数据层的错）和报告页 `report-engine.js`（浏览器里多选现算，靠 `check_engine_parity.js` 对账）。改口径时这两处要一起改。清单在项目根 `docs/exec-plans/active/geo-metrics-skill-progress.md`。
