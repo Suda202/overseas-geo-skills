@@ -63,6 +63,24 @@ RETRIEVAL_OVERRIDE = {"chatgpt": ["search_result"]}
 FORCED_SEARCH_PLATFORMS = {"chatgpt"}  # Scrapeless 文档：web_search=true 时 ChatGPT 执行搜索
 
 
+# 提示词类型统一成诊断规则用的写法（Discovery、Competitor…）。题库、prepare_baseline 的 questions.csv
+# 和后端值大小写、拼法不一（discovery、intent:competitor、evaluation、sentiment），下游 diagnose 按
+# 「Discovery」这类写法判分支，不统一就全走错（2026-12-14 一份售前读数复现 89 行全错）。
+CANONICAL_PROMPT_TYPE = {
+    "discovery": "Discovery", "alternatives": "Alternatives", "competitor": "Competitor",
+    "evaluation": "Evaluation", "sentiment": "Evaluation", "trust": "Trust",
+    "information": "Information", "transactional": "Transactional", "support": "Support",
+    "verification": "Verification", "validation": "Verification", "accuracy": "Accuracy",
+    "category_awareness": "Category Awareness", "market_perception": "Category Awareness",
+}
+
+
+def canonical_prompt_type(value) -> str:
+    raw = str(value or "").strip()
+    code = raw.casefold().removeprefix("intent:").removeprefix("prompt type:").strip().replace(" ", "_")
+    return CANONICAL_PROMPT_TYPE.get(code, raw)
+
+
 def wilson(k: int, n: int, z: float = 1.96):
     if not n:
         return None, None, None
@@ -108,7 +126,7 @@ def load_questions(args):
             qid = (r.get("question_id") or r.get("qid") or f"{i:04d}").strip()
             questions.append({"question_id": qid, "user_question": (r.get("query") or "").strip(),
                               "topic": (r.get("topic") or "").strip(), "topic_id": (r.get("topic") or "").strip(),
-                              "prompt_type": (r.get("intent") or r.get("prompt_type") or "").strip(),
+                              "prompt_type": canonical_prompt_type(r.get("intent") or r.get("prompt_type")),
                               "region": (r.get("region") or "").strip()})
         config = {"brand_name": args.brand, "aliases": [], "competitors": []}
         return config, questions
@@ -312,7 +330,7 @@ def main(argv=None) -> int:
         if not topic_name or topic_name == q.get("topic_id"):
             topic_name = (topics.get(str(q.get("topic_id") or topic_name)) or {}).get("topic") or topic_name
         item = {"question_id": qid, "question": cd.q_text(q), "topic": topic_name or q.get("topic_id") or "",
-                "topic_id": q.get("topic_id") or "", "prompt_type": q.get("prompt_type") or q.get("intent") or "",
+                "topic_id": q.get("topic_id") or "", "prompt_type": canonical_prompt_type(q.get("prompt_type") or q.get("intent")),
                 "named": is_named(q), "priority": prio, "priority_source": prio_src,
                 "constraints": q.get("constraints") or [], "sku_fit": sku_fit.get(qid) or [], "platforms": {}}
         platforms = sorted({p for (qq, p) in by_q_p if qq == qid and p != "合并"}) + ["合并"]

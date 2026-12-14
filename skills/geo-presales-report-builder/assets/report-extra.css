@@ -743,3 +743,23 @@ hr.answer-rule {
 .diag-table td.diag-topic,.diag-table th.diag-topic{min-width:96px;max-width:150px}
 .diag-table .diag-page{font-weight:600;color:var(--ink)}
 .diag-table .diag-content{margin-top:4px;font-size:12.5px;line-height:1.6;color:var(--muted)}
+
+/* 对比题胜率（2026-12-14） */
+.winrate-panel .win-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 18px;padding-bottom:12px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.winrate-panel .win-main b{font:700 30px/1 var(--serif);color:var(--gold-deep)}
+.winrate-panel .win-main small{margin-left:8px;font:600 12px/1.4 var(--sans);color:var(--muted)}
+.winrate-panel .win-sub{font:400 12px/1.4 var(--sans);color:var(--quiet)}
+.winrate-panel .win-legend{display:flex;gap:12px;margin-left:auto;font:400 11px/1 var(--sans);color:var(--quiet)}
+.winrate-panel .win-legend i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px;vertical-align:-1px}
+.winrate-panel .win-list{display:grid;gap:10px}
+.winrate-panel .win-row{display:grid;grid-template-columns:minmax(90px,160px) minmax(0,1fr) auto 56px;align-items:center;gap:12px;font-size:13px}
+.winrate-panel .win-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+.winrate-panel .win-bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--line-2)}
+.winrate-panel .win-bar i{display:block;height:100%}
+.winrate-panel .win-count{font:400 12px/1 var(--sans);color:var(--quiet);font-variant-numeric:tabular-nums;white-space:nowrap}
+.winrate-panel .win-rate{text-align:right;font:700 14px/1 var(--sans);font-variant-numeric:tabular-nums}
+.winrate-panel i.win{background:var(--gold)}.winrate-panel i.tie{background:#cfc7b4}.winrate-panel i.loss{background:var(--navy)}
+@media (max-width:640px){.winrate-panel .win-row{grid-template-columns:minmax(0,1fr) 56px}.winrate-panel .win-bar{grid-column:1/-1;grid-row:2}.winrate-panel .win-count{display:none}}
+.drawer-verdict{margin:0;font:600 13px/1.5 var(--sans);color:var(--ink)}
+.drawer-verdict.win{color:var(--gold-deep)}
+.drawer-verdict-quote{margin:6px 0 0;padding:6px 10px;border-left:2px solid var(--line);font-size:12.5px;line-height:1.55;color:var(--muted)}

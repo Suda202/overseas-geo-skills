@@ -12,15 +12,15 @@
 |---|---|---|---|---|---|
 | `Prompt Type: Discovery` | `discovery` | 发现 | 提及率、情感 | `true` | M01 数据总览、M02 竞品表现、M03 引用来源、M05 品牌进入、M07 平台一致 |
 | `Prompt Type: Alternatives` | `alternatives`（导出直接传此值；后端枚举上线前线上读不到替代题） | 替代 | 提及率、情感 | `false` | 点名一个竞品问替代方案，品牌不是对比的一边、答案是名单；提及率读替代名单里的提及。后端加 `alternatives` 枚举之前，线上报告看不到替代题的提及率，我们自己的基线报告照算。不点名的替代问法仍是 Discovery |
-| `Prompt Type: Competitor` | `competitor` | 对比 | 胜负、情感（线上目前没有统计胜率，本地基线照算） | `false` | M02 竞品表现（决胜与情感） |
+| `Prompt Type: Competitor` | `competitor` | 对比 | 胜率、情感（线上没有胜率；本地报告由 geo-metrics 计算，判谁胜与口径见 geo-metrics references/win-rate.md） | `false` | M02 竞品表现（决胜与情感） |
 | `Prompt Type: Evaluation` | `sentiment` | 评估（问本品适不适合某个需求） | 情感 | `false` | M04 品牌表达 |
 | `Prompt Type: Trust` | `trust`（后端尚未支持） | 信任（问本品靠不靠谱、口碑、投诉） | 情感 | `false` | 本地选了「声誉与信任」才出，线上不出；不导出上传 CSV |
 | `Prompt Type: Information` | `information`（后端尚未支持） | 问题解决 | 引用 | `false` | AI 多给步骤和建议，多数回答不提品牌，提及率基数小，不统计提及率（2026-11-11 Suda 定，推翻 11-06 改看提及率）；看 AI 引用了哪些来源，用来给内容计划找方向 |
 | `Prompt Type: Transactional` | `transactional`（后端尚未支持） | 交易（点名本品问哪里买、价格、库存） | 准确性 | `false` | 本期不出，不导出上传 CSV；判什么见下方「准确性怎么判」 |
 | `Prompt Type: Support` | `support`（后端尚未支持） | 售后（点名本品问安装、使用、故障、维修、退换） | 准确性 | `false` | 本期不出，不导出上传 CSV；判什么见下方「准确性怎么判」 |
-| `Prompt Type: Category Awareness` | `market_perception` | 品类认知 | —（M08 自有读法） | `true` | M08 购买框架（品类认知 / Market Perception）；只用于调研预跑，不进选词题库 |
+| `Prompt Type: Category Awareness` | `market_perception` | 品类认知 | 不统计 | `true` | 只用于调研预跑：选词时读答案，看买家的关键决策条件；不进选词题库 |
 | `Prompt Type: Accuracy` | `accuracy` | 准确性 | 准确性 | `false` | 诊断型；默认不出，专项诊断（怀疑 AI 说错品牌事实）时才出；有知识库判准确率，没有时对照官网、官方帮助页和店铺页记冲突（官方没写的记无法核对、不进分母）。后端尚无枚举，暂不导出 |
-| `Prompt Type: Verification` | `validation`（后端旧值，待确认） | 验证 | 能力覆盖率 | `false` | 诊断型；默认不出，专项诊断（某主题提及率很低）时才出，验证 AI 是否认为品牌具备某项能力（有、没有、未提及），不按常规目标开放；不要和信任类型 Trust 混用 |
+| `Prompt Type: Verification` | `validation`（后端旧值，待确认） | 验证 | 不统计（诊断时读答案做归因） | `false` | 诊断型；默认不出，专项诊断（某主题提及率很低）时才出，验证 AI 是否认为品牌具备某项能力（有、没有、未提及），不按常规目标开放；不要和信任类型 Trust 混用 |
 
 **统计指标由意图类型决定，不另设字段。** 每道题统计什么只看上表「统计指标」列，提示词库和题库都不另设分析维度字段。另有两条对所有类型都适用：
 

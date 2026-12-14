@@ -20,6 +20,8 @@
 商品卡开关:--shopping-cards 优先;没传时读题库 config.shopping_cards(--case 给 v8 题库时带入,任一产品线为开就开),
 都没有默认关。关时不出购物商品卡模块、核心洞察的商品卡提及率和回答详情里的商品卡;本次采集一张带目录的商品卡都没有时,写了开也不出(见 render-spec「模块显隐」)。
 翻译环节按 translation-batches 目录是否就绪自动接入,缺席不阻塞主链。
+题库有对比题时,情感之后判对比题谁胜(阶段 3j–3l,暂停点让模型按 geo-metrics references/win-rate.md 判),
+可见度模块出「对比题胜率」面板;没有对比题时跳过。
 数据统计(阶段 2)完就备诊断素材(阶段 2d):读数 → 只改官网的障碍 → 竞争与优化难度 → 素材包,
 都在 <out-dir>/diagnosis-prep/;售前诊断报告缺 --diagnosis 时停在阶段 5d,按素材包写 diagnosis.json。
 「试跑」和「售前诊断」是同一种报告(2026-12-10 Suda),Case 写试跑按售前诊断处理。
@@ -40,6 +42,7 @@ MONITORING = SKILLS / "geo-monitoring" / "scripts"
 CRAWL_INTEGRITY = MONITORING / "audit_crawl_integrity.py"
 COLLECTOR = MONITORING / "collect_answers.py"
 JUDGE = SKILLS / "geo-metrics" / "scripts" / "sentiment_sentences.py"
+COMPARE = SKILLS / "geo-metrics" / "scripts" / "comparison_verdicts.py"
 GAP = HERE  # 缺口诊断脚本 2026-12-14 并入本 skill（原 geo-gap-diagnosis）
 
 # 「试跑」「售前」是售前诊断的旧叫法（2026-12-10 Suda：售前诊断和试跑是一个东西）
@@ -367,6 +370,47 @@ def stage_sentiment(args, out: Path) -> None:
          "--out", out / "report-data.json"], args.dry_run, "3i 情感接入")
 
 
+def stage_comparison(args, out: Path) -> None:
+    """阶段 3j–3l：对比题胜率（2026-12-14）。谁胜由模型按 geo-metrics references/win-rate.md 判，
+    出批次、校验、计数都在 geo-metrics comparison_verdicts.py；题库没有对比题时跳过。"""
+    import csv
+    rows = list(csv.DictReader(args.questions.open(encoding="utf-8-sig"))) if args.questions.suffix.lower() == ".csv" else []
+    if rows and not any(str(r.get("diagnosis_intent") or "").strip().casefold().removeprefix("intent:").strip()
+                        == "competitor" for r in rows):
+        print("○ [3j 对比胜率] 题库没有对比题,跳过(报告不出胜率面板)")
+        return
+    target = args.target or ""
+    if not target:
+        print("○ [3j 对比胜率] 缺 --target,跳过")
+        return
+    cmp_dir = out / "comparison"
+    verdicts = cmp_dir / "comparison-verdicts.json"
+    if not (cmp_dir / "comparison-items.json").exists():
+        run([sys.executable, COMPARE, "prepare", "--bank", args.questions, "--crawl-dir", args.collect,
+             "--lexicon", args.lexicon, "--target", target, "--out", cmp_dir], args.dry_run, "3j 对比判读批次")
+    else:
+        print(f"✓ [3j 对比判读批次] {cmp_dir}")
+    if args.dry_run:
+        return
+    items = json.loads((cmp_dir / "comparison-items.json").read_text(encoding="utf-8"))
+    if not items.get("items"):
+        print("○ [3k 对比判读] 没有可判的对比回答,跳过")
+        return
+    judged = cmp_dir / "comparison-verdicts"
+    if not judged.is_dir() or not any(judged.glob("*.jsonl")):
+        raise Pause(
+            f"请判对比题谁胜：读 {cmp_dir / 'comparison-batches'} 的每批 JSONL，按 geo-metrics/references/win-rate.md "
+            f"逐条判 AI 最终推荐了谁，每批写一个 {judged}/batch-NNN.jsonl，"
+            "每行 {\"key\", \"winner\": 候选品牌名|\"tie\", \"quote\": 逐字原句, \"reason\"}。拿不准记 tie 并写理由。")
+    rc = subprocess.run([sys.executable, str(COMPARE), "merge", "--out", str(cmp_dir)]).returncode
+    if rc:
+        raise Pause(f"对比判读有退回或漏判，按 {cmp_dir / 'comparison-rejected.jsonl'} 和上面列出的未判 key 补判后重跑。")
+    run([sys.executable, COMPARE, "metrics", "--out", cmp_dir, "--out-metrics", cmp_dir / "comparison-metrics.json"],
+        False, "3k 对比胜率统计")
+    run([sys.executable, HERE / "attach_comparison.py", "--report", out / "report-data.json",
+         "--verdicts", verdicts, "--out", out / "report-data.json"], False, "3l 胜率接入")
+
+
 def stage_translations(args, out: Path) -> None:
     """译文是必选环节：报告是给中文读者看的，抽屉里必须是中文。"""
     batches = out / "translation-batches"
@@ -411,9 +455,12 @@ def prep_bank(args, out: Path) -> tuple[Path, dict]:
     for i, r in enumerate(rows, 1):
         code = str(r.get("diagnosis_intent") or "").strip().casefold().removeprefix("intent:").strip()
         backend = brd.CSV_INTENT_MAP.get(code, code)
-        questions.append({"question_id": str(r.get("id") or "").strip() or f"{i:04d}",
+        # 题号与采集文件名同一取法：id 列，空时按行序；主题按题号查，不按行号（id 不连续时行号会错位，
+        # 老虎证券 2026-12-14 复现 151 行里 38 行主题取错）
+        qid = str(r.get("id") or "").strip() or f"{i:04d}"
+        questions.append({"question_id": qid,
                           "user_question": str(r.get("query") or "").strip(),
-                          "topic": topic_of.get(i) or str(r.get("topic") or "").strip(),
+                          "topic": (topic_of.get(int(qid)) if qid.isdigit() else None) or str(r.get("topic") or "").strip(),
                           "prompt_type": PROMPT_TYPE.get(backend, backend.title()),
                           "region": str(r.get("region") or "").strip()})
     objects = meta.get("objects") or []
@@ -582,6 +629,7 @@ def main() -> int:
         stage_build(args, args.out_dir)
         stage_diagnosis_prep(args, args.out_dir)
         stage_sentiment(args, args.out_dir)
+        stage_comparison(args, args.out_dir)
         stage_translations(args, args.out_dir)
         stage_verify_render(args, args.out_dir)
     except Pause as pause:

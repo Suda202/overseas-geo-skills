@@ -18,6 +18,30 @@ from __future__ import annotations
 
 DIRECTIONS = ("positive", "negative")
 
+# 进情感样本的意图类型（后端 diagnostic_intent 值），唯一一份。来源：shared/canonical-intent-mapping.md
+# 「统计指标」列含情感的五类：发现 discovery、替代 alternatives、对比 competitor、评估 sentiment（题库写
+# evaluation）、信任 trust。问题解决、交易、售后、验证、准确性、品类认知不进。
+SENTIMENT_INTENTS = frozenset({"discovery", "alternatives", "competitor", "sentiment", "trust"})
+_INTENT_ALIASES = {"evaluation": "sentiment"}
+
+
+def _intent_code(intent) -> str:
+    code = str(intent or "").strip().casefold().removeprefix("intent:").strip().replace(" ", "_")
+    return _INTENT_ALIASES.get(code, code)
+
+
+def is_sentiment_intent(intent) -> bool:
+    """这个意图类型的题要不要做情感（题库值或后端值都认，大小写、intent: 前缀不敏感）。"""
+    return _intent_code(intent) in SENTIMENT_INTENTS
+
+
+def default_question_types(intent) -> str:
+    """题库没写 question_types 时按意图补默认值；不做情感的意图返回空串。"""
+    code = _intent_code(intent)
+    if code not in SENTIMENT_INTENTS:
+        return ""
+    return "sentiment" if code in {"sentiment", "trust"} else "visibility,sentiment"
+
 
 def norm_claim_text(text) -> str:
     """去重用的 claim 文本归一：压空白 + casefold。"""

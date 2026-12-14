@@ -211,6 +211,16 @@ def build_body(meta: dict) -> str:
                 '<div class="panel-body"><div class="rankdots" id="competitionRank"></div></div></article>'
                 + "</div>"
             )
+            if meta.get("comparison_enabled"):
+                # 对比题胜率（2026-12-14）：只统计对比题，筛选里没有对比题时 report.js 隐藏
+                tip = ("只统计对比题（题面点名本品和一个竞品、要 AI 推荐一家）。胜 = AI 最终推荐本品，"
+                       "负 = 推荐对手，平 = 没给出明确的一家。胜率 = 胜 ÷（胜 + 负），平局不进分母。")
+                body.append(
+                    '<article class="panel winrate-panel" id="comparison-panel" style="margin-top:20px">'
+                    f'<div class="panel-head"><h3>对比题胜率<span class="info" data-tip="{esc(tip)}">i</span></h3>'
+                    '<span id="comparisonCount"></span></div>'
+                    '<div class="panel-body" id="comparisonWinRate"></div></article>'
+                )
             body.append(
                 '<article class="panel matrix-panel" id="platform-matrix" style="margin-top:20px">'
                 '<div class="panel-head"><h3>平台 × 品牌矩阵</h3>' + matrix_switch + "</div>"
@@ -418,6 +428,8 @@ def slim_for_html(data: dict) -> dict:
     meta["sentiment_enabled"] = sentiment_switch(slim)
     meta["difficulty_enabled"] = bool((slim.get("difficulty") or {}).get("topics"))
     meta["diagnosis_enabled"] = bool(slim.get("diagnosis"))
+    meta["comparison_enabled"] = bool((slim.get("facts") or {}).get("comparisons")) or any(
+        (v or {}).get("comparison") for v in slim.get("slices", {}).values())
     # 模块不出时，对应的数据也不进 HTML（Suda 2026-11-08：没有商品卡、情感数据就隐藏相应模块和数据）
     if not meta["shopping"]["enabled"]:
         for entry in (slim.get("details") or {}).values():

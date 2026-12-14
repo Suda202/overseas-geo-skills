@@ -67,6 +67,7 @@ import geo_presales_core.crawler as core_crawler  # noqa: E402
 import geo_presales_core.lexicon as core_lexicon  # noqa: E402
 import geo_presales_core.citations as core_citations  # noqa: E402
 import geo_presales_core.platforms as core_platforms  # noqa: E402
+import geo_presales_core.sentiment as core_sentiment  # noqa: E402
 from geo_presales_core.crawler import answer_validity
 from geo_presales_core.metrics import compute_metrics, question_object_stats, visibility_answers  # noqa: E402
 from geo_presales_core.shopping import SHOPPING_SCOPE_INTENTS, extract_product_cards, product_field_returned  # noqa: E402
@@ -175,13 +176,6 @@ _citation_entries = core_citations._citation_entries
 # 键取 shared/canonical-intent-mapping.md 的全集，两种拼写都收：规范表写的是
 # `Prompt Type: Verification`，但题库实际用的是 `verification`，缺了会直接中断构建
 # （Bewinch 题库只有 4 种意图，换到 edgelight 的 6 种才暴露）。
-# 题库没写 question_types 时的默认映射（geo-metrics references/sentiment.md「样本口径」）
-DEFAULT_QUESTION_TYPES = {
-    "discovery": "visibility,sentiment",
-    "competitor": "visibility,sentiment",
-    "sentiment": "sentiment",
-}
-
 CSV_INTENT_MAP = {
     "discovery": "discovery",
     "competitor": "competitor",
@@ -670,10 +664,11 @@ def build_question_bank(rows: list[dict], config: dict, topics: list[str]) -> di
         if not backend_intent:
             raise SystemExit(f"题库第 {index} 行诊断意图无法映射：{csv_intent!r}")
         # analysis_type 取题库 question_types（Discovery 为 visibility,sentiment）。
-        # 选词导出的五列上传 CSV 没有这一列：按 geo-metrics sentiment.md 的默认映射补（发现、对比、评估进情感样本），
+        # 选词导出的五列上传 CSV 没有这一列：按 geo-metrics core sentiment.default_question_types 补
+        # （发现、替代、对比、评估、信任进情感样本），
         # 否则情感样本恒为 0（Zhiqinghe 2026-11-26）。
         analysis_type = (str(row.get("question_types") or "").strip()
-                         or DEFAULT_QUESTION_TYPES.get(backend_intent))
+                         or core_sentiment.default_question_types(backend_intent))
         tags = [t.strip() for t in str(row.get("tags") or "").split(",") if t.strip()]
         questions.append({
             "question_id": question_id,
@@ -2315,7 +2310,7 @@ def build_details(collect_dir: Path, config: dict, regions: list[str], bank: dic
     display_objects 传入词表全集（all_objects），品牌提及识别所有可识别的竞品 +
     目标品牌；排序按「目标品牌优先，其余按正文首次出现位置」。
     """
-    from geo_presales_core.util import domain_matches, find_alias_spans, normalize_url
+    from geo_presales_core.util import domain_matches, find_alias_spans, normalize_url, resolve_alias_spans
     from geo_presales_core.shopping import attribute_cards
 
     # 正文品牌高亮只标 5 个核心品牌（目标 + 3 配置竞品 + 提及率最高开放品牌），
@@ -2360,11 +2355,19 @@ def build_details(collect_dir: Path, config: dict, regions: list[str], bank: dic
                 # answer 原文仍用于正文渲染与引用抽取。
                 ranking_text = de_cite.blank_merchant_columns(
                     de_cite.strip_citations(answer, result.get("follow_up_form")))
-                ranked = []
-                for obj in display_objects:
-                    spans = find_alias_spans(ranking_text, obj["aliases"], obj.get("case_sensitive_aliases"))
-                    if spans:
-                        ranked.append((spans[0]["start"], obj))
+                # 和 facts 同口径（geo-metrics deterministic.prepare_answers）：失败页不认品牌；各品牌的命中
+                # 先跨品牌做最长优先消解，「Databricks Marketplace」里不再另算出「Databricks」
+                # （2026-12-14 两份售前报告复现抽屉比统计多列品牌）
+                candidates = [] if not answer_validity(answer)[0] else [
+                    {**span, "object_id": obj["object_id"]}
+                    for obj in display_objects
+                    for span in find_alias_spans(ranking_text, obj["aliases"], obj.get("case_sensitive_aliases"))
+                ]
+                first_start: dict[str, int] = {}
+                for span in resolve_alias_spans(candidates):
+                    first_start.setdefault(span["object_id"], span["start"])
+                ranked = [(first_start[obj["object_id"]], obj) for obj in display_objects
+                          if obj["object_id"] in first_start]
                 # 按正文首次出现位置排序（2026-12-11 Suda：抽屉列表要按实际顺序，目标品牌不再置顶；
                 # 目标用 ★ 和底色区分）。此前 2026-12-02 起目标置顶，列表顺序和 rank 数字对不上。
                 ranked.sort(key=lambda item: item[0])

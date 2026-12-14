@@ -11,7 +11,7 @@
 | 正式可见度：品牌提及率、提及率排名、指定竞品内声量、平均提及位置、问题机会 | 后端确认的 Discovery 样本 | Competitor、Validation、Accuracy、Evaluation/Sentiment、Market Perception 等非 Discovery 样本 | 即使非 Discovery 记录也带 `visibility` 处理标记，仍不得进入正式可见度 |
 | 主要引用生态与引用份额 | 后端确认的 Discovery 样本中的引用 | 所有非 Discovery 引用 | 其他意图的引用只能另列并明确范围，不得并入主要引用份额 |
 | 评价/情绪 | 完整 `analysis_type=sentiment` 数据 | `analysis_type` 不是 `sentiment` 的记录 | 不再按 `diagnostic_intent`、Discovery/Evaluation、通用题/品牌题或其他意图二次筛选 |
-| 竞品胜负 | 后端确认的 Competitor 样本 | 一般情绪、Discovery 提及率和品牌常识 | 只进入 M02 的决胜结果与正面对比证据，不进入正式可见度或情绪比例 |
+| 对比题胜率 | 对比题（`competitor`）的全部有效回答 | 其他意图类型的回答 | 线上没有；本地 HTML 报告由 geo-metrics 计算（判读与口径见 [win-rate.md](win-rate.md)），不进入提及类指标或情感比例 |
 
 **售前 HTML 报告与监测基线 HTML 的口径（2026-11-07 定，2026-11-10 基线统一到同一套）与上表不同，只用于我们自己出的 HTML 报告，不改上传 CSV 和后端：**
 

@@ -29,7 +29,9 @@ PLATFORM_ORDER = ["overview", "gemini"] + [d for d in ALL_PLATFORM_DIRS if d not
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="导出待翻译的回答原文")
     parser.add_argument("--collect", type=Path, required=True)
-    parser.add_argument("--regions", default="MY,SG")
+    parser.add_argument("--regions", default="",
+                        help="逗号分隔市场；留空 = 采集目录里出现的全部市场（与 build_report_data 同一取法）。"
+                             "原默认 MY,SG，续跑其他市场不传时导出 0 条（2026-12-14 孟加拉市场续跑复现）")
     parser.add_argument("--batch-size", type=int, default=40)
     # 数据层抽屉原文取前 6000 字（build_report_data.build_details 的 answer[:6000]）。这里原先默认 4000，
     # 长回答的译文比原文少一截（Botslab 2026-11-08 发现：ChatGPT 回答约一半超 4000 字）
@@ -41,7 +43,8 @@ def parse_args(argv=None):
 
 def main() -> int:
     args = parse_args()
-    regions = [r.strip() for r in args.regions.split(",") if r.strip()]
+    regions = [r.strip() for r in args.regions.split(",") if r.strip()] or sorted({
+        folder.name for folder in args.collect.glob("scraper.*/*") if folder.is_dir()})
 
     entries = []
     for platform_dir in PLATFORM_ORDER:

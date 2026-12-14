@@ -29,7 +29,7 @@ JUDGE_SCRIPTS = SKILLS_ROOT / "geo-metrics" / "scripts"
 if str(JUDGE_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(JUDGE_SCRIPTS))
 from geo_presales_core.sentiment import (  # noqa: E402
-    brand_signal_stats, claim_signals, norm_claim_text, positive_share,
+    brand_signal_stats, claim_signals, is_sentiment_intent, norm_claim_text, positive_share,
     question_signal_counts, theme_brand_matrix)
 
 # 报告平台显示名 → 采集目录里的平台名
@@ -212,12 +212,10 @@ def main() -> int:
     # 意图类型切片（topic 位写「类型:发现」）按题的意图类型过滤（2026-11-07 修：之前按主题名比对，类型切片情感全空）
     type_prefix = meta.get("type_topic_prefix") or "类型:"
     label_of = {f"{int(q['qid']):04d}": q.get("intent") for q in meta.get("questions", [])}
-    # question_id → 后端 diagnostic_intent；情感列只回写「sentiment 适用范围」的题
-    # （口径 shared/canonical-intent-mapping.md：discovery / competitor / sentiment，
-    # 对应中文 发现 / 竞品 / 评价），验证 / 准确性 / 品类认知题显示「—」。
+    # question_id → 后端 diagnostic_intent；情感列只回写做情感的意图类型（geo-metrics core
+    # sentiment.SENTIMENT_INTENTS：发现、替代、对比、评估、信任），其余显示「—」。
     intent_of = {f"{int(q['qid']):04d}": q.get("diagnostic_intent")
                  for q in meta.get("questions", [])}
-    SENTIMENT_INTENTS = {"discovery", "competitor", "sentiment"}
     print(f"Claim 层聚合：{len(claims)} 条 claim（Claim 信号口径，回答内按 semantic claim 去重 + 跨平台等权）")
 
     def make_predicate(region: str, platform_display: str, topic: str):
@@ -259,7 +257,7 @@ def main() -> int:
         internal = (PLATFORM_INTERNAL.get(platform_display) or "") if platform_display else ""
         for rec in slice_value.get("records", []):
             qid_str = str(rec["qid"]).zfill(4)
-            if intent_of.get(qid_str) not in SENTIMENT_INTENTS:
+            if not is_sentiment_intent(intent_of.get(qid_str)):
                 rec["sentiment"] = None
                 continue
             key = (region, internal, qid_str)
@@ -319,7 +317,7 @@ def main() -> int:
         } for c in claims]
         report["facts"]["sentiment"] = {
             "brands": brands, "target": args.target,
-            "record_qids": [int(q) for q, intent in intent_of.items() if intent in SENTIMENT_INTENTS],
+            "record_qids": [int(q) for q, intent in intent_of.items() if is_sentiment_intent(intent)],
             "platform_internal": PLATFORM_INTERNAL,
         }
 

@@ -154,7 +154,7 @@ def prepare(cfg: dict) -> dict:
                 raise SystemExit(f"questions_csv 的 {qid} 不在 bank_json 里，取不到意图类型")
             w.writerow({"query": q["query"], "question_zh": q.get("question_zh", ""),
                         "topic": topics.get(q["topic"], q["topic"]), "diagnosis_intent": intents[qid],
-                        "tags": "", "question_types": "visibility,sentiment"})
+                        "tags": "", "question_types": ""})  # 留空：按意图补（geo-metrics core default_question_types）
 
     # 难度用的题表：题面取采集时的 CSV（和回答里的题面一致），意图取题库。题库后来改过措辞时，
     # 直接用 bank_json 会让旧回答归不上题（Housebell 基线 10-21 采集、题库 v3 之后改了 360 条回答的题面）
@@ -217,7 +217,7 @@ def run_difficulty(cfg: dict) -> None:
     """竞争难度与优化难度：调同目录的 layer_readings.py → difficulty.py（判法见 references/diagnosis-rules.md 第 8 节），
     结果在 out_dir/difficulty/，run_pipeline 用 --difficulty 接进报告。extra_modules 里没有 difficulty 时不出。"""
     if "difficulty" not in cfg["extra_modules"]:
-        print("○ 基线报告默认不出购物商品卡、情感、竞争与优化难度、诊断与行动；要出写进 config.extra_modules")
+        print("○ 基线报告默认不出购物商品卡、竞争与优化难度、诊断与行动（情感必出）；要出写进 config.extra_modules")
         return
     gap = HERE  # 原 geo-gap-diagnosis/scripts，2026-12-14 并入本 skill
     out = cfg["out_dir"] / "difficulty"

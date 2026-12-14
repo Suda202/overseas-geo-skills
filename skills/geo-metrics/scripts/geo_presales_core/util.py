@@ -240,8 +240,12 @@ def find_alias_spans(text: str, aliases: list[str], case_sensitive=None) -> list
     if case_sensitive:
         # 列在名单里的写法只认原文与名单某个大小写逐字相同（ERA≠era、AVG≠avg）。同位置按
         # casefold 去重后留下哪个别名随集合顺序变，所以判原文写法在不在名单里，不判与留下的别名相等
+        # 名单按「同一写法的所有大小写」生效：词表同时有 JADO 和 Jado 两个别名、名单只写 JADO 时，
+        # 留下的若是 Jado，按原样比会把小写 jado 放进来，且结果随集合顺序变（2026-12-14 审查复现）
         listed = set(case_sensitive)
-        deduped = [s for s in deduped if s["alias"] not in listed or s["matched_text"] in listed]
+        listed_norm = {normalize_alias(x) for x in listed}
+        deduped = [s for s in deduped
+                   if normalize_alias(s["alias"]) not in listed_norm or s["matched_text"] in listed]
     return deduped
 
 

@@ -419,7 +419,37 @@
         }).join("") + "</div>";
     }
 
+    renderComparison(slice);
     renderMatrix();
+  }
+
+  // 对比题胜率（attach_comparison.py 接入；多选时 report-engine.js winRate 现算）
+  function renderComparison(slice) {
+    var panel = document.getElementById("comparison-panel");
+    if (!panel) return;
+    var comp = slice.comparison;
+    panel.style.display = comp && comp.overall && comp.overall.n ? "" : "none";
+    if (!comp || !comp.overall || !comp.overall.n) return;
+    var o = comp.overall;
+    var count = document.getElementById("comparisonCount");
+    if (count) count.textContent = o.n + " 条对比回答";
+    function bar(r) {
+      var w = r.n ? r.wins / r.n * 100 : 0, t = r.n ? r.ties / r.n * 100 : 0, l = r.n ? r.losses / r.n * 100 : 0;
+      return '<div class="win-bar" title="胜 ' + r.wins + " · 平 " + r.ties + " · 负 " + r.losses + '">' +
+        '<i class="win" style="width:' + w + '%"></i><i class="tie" style="width:' + t + '%"></i>' +
+        '<i class="loss" style="width:' + l + '%"></i></div>';
+    }
+    var rows = (comp.by_opponent || []).map(function (r) {
+      return '<div class="win-row"><span class="win-name">对 ' + esc(displayBrand(r.name)) + "</span>" + bar(r) +
+        '<span class="win-count">胜 ' + r.wins + " · 平 " + r.ties + " · 负 " + r.losses + "</span>" +
+        '<b class="win-rate">' + esc(r.rate) + "</b></div>";
+    }).join("");
+    document.getElementById("comparisonWinRate").innerHTML =
+      '<div class="win-head"><div class="win-main"><b>' + esc(o.rate) + "</b><small>" + esc(displayBrand(META.brand || "")) +
+      " 胜率（去掉平局）</small></div>" +
+      '<div class="win-sub">含平局 ' + esc(o.rate_with_ties) + " · 胜 " + o.wins + " · 平 " + o.ties + " · 负 " + o.losses + "</div>" +
+      '<div class="win-legend"><span><i class="win"></i>胜</span><span><i class="tie"></i>平</span><span><i class="loss"></i>负</span></div></div>' +
+      '<div class="win-list">' + rows + "</div>";
   }
 
   function renderMatrix() {
@@ -1313,6 +1343,17 @@
           : "") + "</section>";
     }
 
+    // 对比结论：对比题这条回答 AI 推荐了谁（attach_comparison.py 接入）
+    var comparisonSection = "";
+    var cv = entry.comparison;
+    if (cv) {
+      var verdict = cv.outcome === "tie" ? "没给出明确的一家（平）"
+        : "推荐 " + displayBrand(cv.winner) + (cv.outcome === "win" ? "（胜）" : "（负）");
+      comparisonSection = '<section class="detail-section"><div class="detail-section-head"><h4>对比结论</h4></div>' +
+        '<p class="drawer-verdict ' + esc(cv.outcome) + '">' + esc(verdict) + "</p>" +
+        (cv.quote ? '<blockquote class="drawer-verdict-quote">' + esc(cv.quote) + "</blockquote>" : "") + "</section>";
+    }
+
     // 品牌情感：展示该回答中识别到品牌的正/负向 claim 标签
     var sentimentBrands = HAS_SENTIMENT ? (((entry.sentiment || {}).brands) || []) : [];
     var sentimentSection = "";
@@ -1367,6 +1408,7 @@
       '<section class="detail-section"><div class="detail-section-head"><h4>品牌提及</h4><span>' +
       (entry.brands || []).length + " 个品牌 · 数字为正文出现顺序</span></div>" +
       '<div class="brand-ranking">' + ranking + "</div></section>" +
+      comparisonSection +
       sentimentSection +
       '<section class="detail-section"><div class="detail-section-head"><h4>引用</h4><span>' +
       (entry.platform_citations || []).length + " 个来源</span></div>" +

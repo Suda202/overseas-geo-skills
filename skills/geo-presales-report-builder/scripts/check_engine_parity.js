@@ -83,6 +83,8 @@ Object.keys(DATA.slices).forEach(function (key) {
       });
     });
   }
+  // 对比题胜率 2026-12-14 新增；没跑 attach_comparison.py 的旧数据没有 facts.comparisons，跳过
+  if (DATA.facts.comparisons) eq(key, "comparison", js.comparison, py.comparison === undefined ? null : py.comparison);
   var shop = ((py.shopping || {}).by_platform) || {};
   Object.keys(shop).forEach(function (dir) {
     var a = shop[dir], b = (js.shopping.by_platform || {})[dir];

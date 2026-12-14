@@ -2,6 +2,13 @@
 
 2026-12-10 以前的条目是从 SKILL 正文里拆出来的决策记录，不是逐版发布记录。SKILL.md 只写现行规则；某条规则是谁在哪天定的、取代了什么，查这里。
 
+## 2026-12-14 对比题胜率进报告、第一档审查问题修复（3.2.0，Suda）
+
+- 对比题胜率（Suda：「对比还是要统计下胜率的，html 报告里没有地方展示」）：谁胜由模型按 geo-metrics `references/win-rate.md` 逐条判，出批次、校验、计数在 geo-metrics（`comparison_verdicts.py`、core `comparison.tally`，geo-metrics 1.9.0）；本 skill 新增 `attach_comparison.py` 只装字段，`run_pipeline.py` 在情感之后加阶段 3j–3l（暂停点判读）。展示：可见度模块「对比题胜率」面板（去掉平局的胜率为主，含平局一起列，按对手分行），抽屉「对比结论」；`report-engine.js` 新增 `winRate` 多选现算，`check_engine_parity.js` 对账。没有对比题时不出。回归 `tests/test_win_rate_e2e.py`。一份 AI 训练数据售前试跑实测 24 条对比回答，胜 16 负 8，胜率 66.7%。
+- 胜率不复用诊断的推荐标注（D-TOP）：标注只在缺口诊断里跑、按品牌各标一次，对比题要的是「这条回答最终推荐了谁」一个结论；两边各判各的，`diagnose.py` 的「7 对比输」仍读标注。
+- 外部审查第一档 6 条修复：基线 `prepare_baseline.py` 不再把每道题都写成要做情感（`question_types` 留空按意图补）；`run_pipeline.prep_bank` 主题按题号查，不再按行号；`layer_readings.py` 意图类型大小写和前缀归一（`canonical_prompt_type`）；core `find_alias_spans` 区分大小写名单不再被别的大小写写法绕过；`build_details` 抽屉品牌列表做跨品牌消解、跳过无效回答；`export_translations.py --regions` 默认取采集目录里全部市场（原来默认 MY,SG，别的市场导出 0 条）。
+- 做情感的意图类型收成一份：geo-metrics core `sentiment.SENTIMENT_INTENTS`（发现、替代、对比、评估、信任）与 `default_question_types`，`build_report_data.py`、`attach_sentiment.py`、`sentiment_sentences.py` 都调它。验证题不再进情感样本（同一份试跑判读单元 6180→6065，少的 115 个全是 4 道验证题）。
+
 ## 2026-12-14 情感计数挪进 geo-metrics、删句级路径（3.1.0，Suda）
 
 - 现行规则：情感的所有计数和占比（Claim 信号去重、正向占比、跨平台等权、主题 × 品牌矩阵、明细列与品牌对比的逐题正负数）都在 geo-metrics `geo_presales_core/sentiment.py`（新增 `theme_brand_matrix`、`question_signal_counts`，geo-metrics 1.8.0）。`attach_sentiment.py` 只把结果装进切片、明细、抽屉和 facts，不自己数。

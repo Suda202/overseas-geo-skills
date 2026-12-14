@@ -221,6 +221,7 @@
         matrix: matrix,
         sources: sources(answers),
         sentiment: sentiment(sel),
+        comparison: winRate(sel),
         shopping: shopping(answers, platforms),
         records: records(sel, answers),
         _counts: { valid_answers: answers.length, visibility_answers: vis.length }
@@ -596,6 +597,32 @@
         };
       });
       return { by_platform: out };
+    }
+
+    // ---------- 对比题胜率（geo-metrics core comparison.tally） ----------
+    function winRate(sel) {
+      var rows = (F.comparisons || []).filter(function (c) {
+        return inSel(sel.regions, c.r) && inSel(sel.platforms, c.p) && qOk(sel, c.q);
+      });
+      if (!rows.length) return null;
+      function row(w, l, t) {
+        var n = w + l + t;
+        return { wins: w, losses: l, ties: t, n: n,
+          rate: w + l ? fmtPct(w / (w + l)) : "—", rate_with_ties: n ? fmtPct(w / n) : "—" };
+      }
+      var total = { win: 0, loss: 0, tie: 0 }, groups = {}, order = [];
+      rows.forEach(function (c) {
+        total[c.w] += 1;
+        if (!groups[c.o]) { groups[c.o] = { win: 0, loss: 0, tie: 0 }; order.push(c.o); }
+        groups[c.o][c.w] += 1;
+      });
+      var byOpp = order.map(function (name) {
+        var g = groups[name], r = row(g.win, g.loss, g.tie);
+        r.name = name;
+        return r;
+      });
+      byOpp.sort(function (a, b) { return (b.n - a.n) || cmp(a.name, b.name); });
+      return { overall: row(total.win, total.loss, total.tie), by_opponent: byOpp };
     }
 
     var cache = {};

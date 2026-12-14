@@ -16,7 +16,7 @@
 
 ## facts（页面多选筛选用的逐条回答事实，2026-11-07）
 
-预算切片只覆盖单选组合；数据筛选多选时，页面用 `assets/report-engine.js` 从 `facts` 现算。只存可加的原始事实，不存百分比。`build_report_data.build_facts` 写主体，`attach_sentiment.py` 补 `claims` 与 `sentiment`。
+预算切片只覆盖单选组合；数据筛选多选时，页面用 `assets/report-engine.js` 从 `facts` 现算。只存可加的原始事实，不存百分比。`build_report_data.build_facts` 写主体，`attach_sentiment.py` 补 `claims` 与 `sentiment`，`attach_comparison.py` 补 `comparisons` 与 `comparison_target`。
 
 | 字段 | 内容 |
 |---|---|
@@ -27,6 +27,7 @@
 | `sku_names` / `source_limit` / `bucket_order` / `bucket_fill` / `competition_fills` | 与 Python 侧同值的常量 |
 | `claims[]` | 每条 Claim：`r` `p`（平台内部名）`k`（回答键）`q` `b` 品牌 `t` 归一后的 claim 文本 `d` 方向 `a` Attribute `h` Theme，目标品牌带 `e` 证据句 |
 | `sentiment` | 展示品牌、目标品牌、明细情感列适用的题号、平台显示名 → 内部名 |
+| `comparisons[]` | 每条对比题回答的判读（2026-12-14）：`r` 市场、`p` 平台显示名、`q` 题号、`o` 对手（题面里除本品外的品牌，多个用「 / 」连）、`w` 结果 `win`/`loss`/`tie`。页面 `winRate` 按 geo-metrics core `comparison.tally` 同一规则现算 |
 
 `answers` 的顺序与 `collect_answers` 一致（平台 → 市场 → 回答）：页面类别取首次出现、域名类别并列取先出现，顺序不同结果就会不同。`scripts/check_engine_parity.js` 用每个预算切片对应的单选组合跑引擎并逐项比对，是这一节的门禁。渲染时有 `facts` 就不把 `slices` 嵌进 HTML。
 
@@ -46,6 +47,7 @@
 - `brands` 只列展示的 5 个品牌中在该回答里出现过的，`rank` 是首次出现次序。
 - `citation_occurrences` = 该回答正文里 pill（`([来源名][N])`）的出现次数；`citation_share` = 其中指向本品官网的比例。**引用份额有四个计算层级且都保留**：单条回答（本字段）、单题（`records[].citation_share`）、单平台（平台切片的 `kpis.official_share`）、多回答多平台（`||` 切片）。
 - `citations` 只来自正文 pill；正文没有 pill 的回答计 0 次引用，**不拿供应商字段的来源清单充数**。缺定义行的 pill 按位置回退解析 URL（那是解析，不是计数来源），解析不出则记 unresolved。列表来自该平台自己的引用字段（AIO=`source`、Gemini=`citations`、ChatGPT=`content_references`、Perplexity=`web_results`），URL 为空或为平台站内跳转的条目已丢弃。
+- `comparison`（只有对比题的回答有，`attach_comparison.py` 写）：`{winner, opponent, quote, outcome}`，抽屉「对比结论」展示 AI 推荐了谁和原句。
 - **中文译文**：采集数据不含译文，由 `export_translations.py` 导出原文、外部翻译后经 `attach_translations.py` 回填为 `answer_zh_html`。缺字段时抽屉只显示「回答原文」一个 tab。
 - `answer_html` 与 `answer_zh_html` 都是在数据层由 markdown 转换并转义过的成品 HTML，渲染层直接注入，不要再二次转义。
 

@@ -1,9 +1,9 @@
 ---
 name: geo-presales-report-builder
-description: This skill should be used when running the full overseas GEO presales flow end to end (evaluation Case → Prompt generation → Scrapeless collection → crawl integrity → sentiment → HTML report, or resuming it from any intermediate stage; it owns the stage order and tells you which skill to invoke at each pause point — 售前全流程、跑售前报告、从采集目录续跑) and when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility, shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Also owns GEO gap diagnosis (merged from geo-gap-diagnosis 2026-12-14): reads a collection into seven layers, labels recommendation status and brand fact errors, finds page gaps, produces the optimisation-opportunity table, rates competition / optimisation difficulty per Prompt and Topic, and prepares and checks the report's 诊断与行动 module — use for 「为什么提及率低」「该优化什么」「缺口诊断」「竞争难度」「优化难度」「哪个主题好做」, also after-sales without a report. Do not use it to define metric calibers or brand recognition (geo-metrics), to collect answers or check crawl integrity (geo-monitoring), to pick or write Prompts, or to write content itself.
+description: This skill should be used when running the full overseas GEO presales flow end to end (evaluation Case → Prompt generation → Scrapeless collection → crawl integrity → sentiment → HTML report, or resuming it from any intermediate stage; it owns the stage order and tells you which skill to invoke at each pause point — 售前全流程、跑售前报告、从采集目录续跑) and when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility (with the comparison-prompt win rate), shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Also owns GEO gap diagnosis (merged from geo-gap-diagnosis 2026-12-14): reads a collection into seven layers, labels recommendation status and brand fact errors, finds page gaps, produces the optimisation-opportunity table, rates competition / optimisation difficulty per Prompt and Topic, and prepares and checks the report's 诊断与行动 module — use for 「为什么提及率低」「该优化什么」「缺口诊断」「竞争难度」「优化难度」「哪个主题好做」, also after-sales without a report. Do not use it to define metric calibers or brand recognition (geo-metrics), to collect answers or check crawl integrity (geo-monitoring), to pick or write Prompts, or to write content itself.
 metadata:
   author: Overseas GEO Project
-  version: "3.1.0"
+  version: "3.2.0"
 ---
 
 # 海外 GEO 售前诊断报告生成
@@ -146,12 +146,25 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
    - 只有 Claim 层一条路（句级降级路径 2026-12-14 删除）：统计单位是 Claim 信号（同回答同品牌同 semantic claim 只计 1 次，同 Attribute 下不同 Claim 各计一次，跨回答分别计数），跨平台对有信号的平台等权平均。输出 `sentiment.metric_basis = "claim_signals"`；前端读字段前先看它。
    - 主题来自 claims 自带的 `theme` 字段，不需要关键词表。
 
+   **对比题胜率**（题库有对比题时；2026-12-14 起）：驾驶脚本在情感之后出判读批次并暂停，由模型按 geo-metrics [win-rate.md](../geo-metrics/references/win-rate.md) 逐条判 AI 最终推荐了谁，交回后脚本校验、计数并接入。手动跑：
+
+   ```bash
+   C=<skills>/geo-metrics/scripts/comparison_verdicts.py
+   python3 $C prepare --bank <题库> --crawl-dir <采集目录> --lexicon <词表> --target <目标品牌> --out <输出>/comparison
+   # 判读写到 <输出>/comparison/comparison-verdicts/batch-NNN.jsonl
+   python3 $C merge --out <输出>/comparison
+   python3 scripts/attach_comparison.py --report <输出>/report-data.json \
+     --verdicts <输出>/comparison/comparison-verdicts.json --out <输出>/report-data.json
+   ```
+
+   可见度模块出「对比题胜率」面板（去掉平局的胜率为主，含平局一起列，按对手分行），抽屉出「对比结论」；没有对比题时都不出。
+
 6. **中文译文（必做；跳过等于交英文原文给中文客户）**：
 
    采集数据不含译文，需要外翻一轮。驾驶脚本会在 `translation-batches` 不存在时自动导出待翻译回答，然后暂停等你翻：
 
    ```bash
-   python3 scripts/export_translations.py --collect <采集目录> --regions MY,SG      --batch-size 40 --out-dir <输出>/translation-batches
+   python3 scripts/export_translations.py --collect <采集目录> --batch-size 40 --out-dir <输出>/translation-batches
    ```
 
    分批翻译成 `<批次>-zh.json`，格式 `{"<key>": "<中文 markdown>"}`。翻译要求：保留 markdown 结构、品牌名与型号保留英文、URL 与数值原样、商品清单表格照原样不填空单元格、不增删信息。派翻译子代理时让它**每翻完一条立即落盘**（一次性写大 JSON 容易失败）。回填：
@@ -251,13 +264,13 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
 
 **两层数据**：
 - `slices`：预算切片，键 `<region>|<platform>|<topic>`（topic 位写主题名，或「类型:发现」这类意图类型切片），只覆盖单选组合。供 `verify_report_data.py` 独立复算、上传 CSV 与下游读取。
-- `facts`：逐条有效回答的原始事实（提到哪些品牌、第几位、每条引用的官网归属 / 域名 / 来源类型 / 页面、商品卡）＋ `attach_sentiment.py` 补进的 Claim。页面用 `assets/report-engine.js` 按多选筛选把回答挑出来，用与 Python 同一套公式现算出与切片同结构的数据，各模块的渲染代码不分两套。
+- `facts`：逐条有效回答的原始事实（提到哪些品牌、第几位、每条引用的官网归属 / 域名 / 来源类型 / 页面、商品卡）＋ `attach_sentiment.py` 补进的 Claim ＋ `attach_comparison.py` 补进的对比题判读。页面用 `assets/report-engine.js` 按多选筛选把回答挑出来，用与 Python 同一套公式现算出与切片同结构的数据，各模块的渲染代码不分两套。
 
 有 `facts` 时 HTML 不嵌预算切片，以控制单文件体积。`scripts/check_engine_parity.js` 用每个预算切片对应的单选组合跑引擎，KPI、可见度榜与矩阵、引用模块、情感、商品卡、问题明细逐项比对，必须全部一致；改任何一侧的口径都要两侧一起改。售前报告和售后基线报告都走这条链路，带 `facts`、多选现算，没有单选读预算切片的路径。
 
 ## 交付门槛
 
-- **源码真相在本 skill,客户 HTML 只是产物**:任何修订都改 `scripts/` 与 `assets/` 后完整重跑数据层链路(build → attach_sentiment → attach_translations → verify → render),不得手改已渲染的单页 HTML——手改产物会在下次重渲染时被静默覆盖,且让产物与 `report-data.json` 脱钩。若修改了抽取器/清洗器或替换已交付报告,必须先在隔离输出目录重跑并按 [重跑与产物卫生](references/rerun-and-artifact-hygiene.md) 迁移 labels、对账旧新指标,通过后才替换正式文件。
+- **源码真相在本 skill,客户 HTML 只是产物**:任何修订都改 `scripts/` 与 `assets/` 后完整重跑数据层链路(build → attach_sentiment → attach_comparison → attach_translations → verify → render),不得手改已渲染的单页 HTML——手改产物会在下次重渲染时被静默覆盖,且让产物与 `report-data.json` 脱钩。若修改了抽取器/清洗器或替换已交付报告,必须先在隔离输出目录重跑并按 [重跑与产物卫生](references/rerun-and-artifact-hygiene.md) 迁移 labels、对账旧新指标,通过后才替换正式文件。
 - `verify_report_data.py` 退出码为 0，且突变测试全部检出。
 - 在浏览器里切过筛选（含多选组合），确认没有空白模块或错位。
 - **域名判读自检通过**：`../geo-metrics/scripts/check_domain_judgments.py` 退出码 0（前 20 无未判读、判「其他」都有理由、其他占比不超 15%）。

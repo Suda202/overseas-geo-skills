@@ -1,6 +1,6 @@
 ---
 name: geo-metrics
-description: Owns every overseas GEO statistic rule and its single implementation — brand / competitor mention recognition (alias matching, case-sensitive aliases, cross-brand overlap resolution, the brand lexicon format and open-brand mining), answer-body cleaning before recognition (citation stripping, merchant columns), answer validity, citation URL normalization, the metric calculations and sample scopes for mention rate, share of voice, average position, citation share, official-site rate and shopping product cards, and brand sentiment (extracting atomic Claims from answers, clustering them into Attributes and neutral Themes, computing positive-sentiment share per brand and platform). Use it when changing, checking or explaining how any of these is counted, when another skill needs to recognise brands or compute a metric, or when judging brand sentiment for a presales report or monitoring baseline. Do not use it to assemble or render a report (geo-presales-report-builder, geo-monitoring baseline), to collect answers or rule on crawl trustworthiness (geo-monitoring), or to write customer-facing conclusions.
+description: Owns every overseas GEO statistic rule and its single implementation — brand / competitor mention recognition (alias matching, case-sensitive aliases, cross-brand overlap resolution, the brand lexicon format and open-brand mining), answer-body cleaning before recognition (citation stripping, merchant columns), answer validity, citation URL normalization, the metric calculations and sample scopes for mention rate, share of voice, average position, citation share, official-site rate and shopping product cards, the comparison-prompt win rate (who the AI finally recommends in each head-to-head answer), and brand sentiment (extracting atomic Claims from answers, clustering them into Attributes and neutral Themes, computing positive-sentiment share per brand and platform). Use it when changing, checking or explaining how any of these is counted, when another skill needs to recognise brands or compute a metric, or when judging brand sentiment for a presales report or monitoring baseline. Do not use it to assemble or render a report (geo-presales-report-builder, geo-monitoring baseline), to collect answers or rule on crawl trustworthiness (geo-monitoring), or to write customer-facing conclusions.
 ---
 
 # GEO 统计口径与实现
@@ -28,8 +28,9 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 | 开放品牌候选挖掘与词表查漏（人工收成词表） | `scripts/mine_brand_lexicon.py`；`--check` 有 A 档候选没收时退出码 1 |
 | 识别对账：按报告同一套识别列出词表内品牌的漏判候选（近似拼写、空格变体）和误判候选（标准名带大写、命中全是小写），出 summary.json / candidates.csv / report.md 给人复核 | `scripts/reconcile_brand_recognition.py` |
 | 品牌情感：抽句子、拆原子 Claim、两趟聚类（Claim → Attribute → Theme）、回装、算正向情感占比（按品牌、平台、属性、主题） | 情感计数和占比只在 `scripts/geo_presales_core/sentiment.py`（Claim 信号去重、正向 ÷（正向 + 负向）、跨平台等权、主题 × 品牌矩阵 `theme_brand_matrix`、逐题正负计数 `question_signal_counts`），`sentiment_sentences.py claims-metrics` 和报告接入 `attach_sentiment.py` 都调它，报告侧只装字段不自己数；流程脚本 `scripts/sentiment_sentences.py`；做法见 [sentiment.md](references/sentiment.md)，结构和统计口径见 [claim-layer-contract.md](references/claim-layer-contract.md)，正负怎么判见 [judgment-rules.md](references/judgment-rules.md) |
+| 对比题胜率：对比题每条回答 AI 最终推荐了谁，胜率 = 胜 ÷（胜 + 负），同时报含平局的 | 计数只在 `scripts/geo_presales_core/comparison.py` 的 `tally`；出判读批次、校验、统计是 `scripts/comparison_verdicts.py`（prepare / merge / metrics）；谁胜怎么判见 [win-rate.md](references/win-rate.md)。报告接入 `attach_comparison.py` 只装字段 |
 
-情感里拆 Claim 和两趟聚类是语义判断，由模型按 [sentiment.md](references/sentiment.md) 做，拿不准的交人裁决；抽句子、回装和统计由脚本做。组装和渲染报告归 `geo-presales-report-builder`（本地出售前 HTML 报告也从它进，全链路见它的 references/presales-flow.md）和 `geo-monitoring` 的基线报告。
+情感里拆 Claim 和两趟聚类是语义判断、对比题谁胜也是语义判断，由模型按 [sentiment.md](references/sentiment.md) 做（谁胜按 [win-rate.md](references/win-rate.md)），拿不准的交人裁决；抽句子、出批次、校验、回装和统计由脚本做。组装和渲染报告归 `geo-presales-report-builder`（本地出售前 HTML 报告也从它进，全链路见它的 references/presales-flow.md）和 `geo-monitoring` 的基线报告。
 
 ## 品牌词表
 
@@ -59,7 +60,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 
 ## 谁在调用
 
-- `geo-presales-report-builder`：`build_report_data.py`（默认读本 skill 的 `assets/domain-categories.json`）、`verify_report_data.py`、`run_pipeline.py`（词表挖掘、域名门禁、情感阶段）、`attach_sentiment.py`（情感计数、占比、主题矩阵、逐题计数都调 `geo_presales_core/sentiment.py`）；引用域名补判走本 skill 的脚本
+- `geo-presales-report-builder`：`build_report_data.py`（默认读本 skill 的 `assets/domain-categories.json`）、`verify_report_data.py`、`run_pipeline.py`（词表挖掘、域名门禁、情感阶段）、`attach_sentiment.py`（情感计数、占比、主题矩阵、逐题计数都调 `geo_presales_core/sentiment.py`）、`attach_comparison.py`（胜率调 `geo_presales_core/comparison.py`）；引用域名补判走本 skill 的脚本
 - `geo-presales-report-builder` 的 `prepare_baseline.py`（售后基线报告的输入准备，核对共享域名缓存 `sources._known_type`）
 - `geo-monitoring`：`changeability_domains.py`（题库与试跑目录读法来自 `runs.py`，引用抽取来自 `citations.py`，不再经由售前报告的 `build_report_data`）；基线报告的情感走 `sentiment_sentences.py`；临时引用统计用本 skill 的 `citation_sources.py`，品牌计数用本 skill 的 `trial_brand_count.py`
 - `geo-presales-report-builder` 的缺口诊断：`layer_readings.py`、`page_gap.py`、`label_batches.py`（品牌计数、引用抽取、正文字段）、`diagnose.py`（来源类型调 `classify_source`）

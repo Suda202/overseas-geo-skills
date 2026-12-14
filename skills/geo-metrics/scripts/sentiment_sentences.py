@@ -38,7 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "geo-metrics" / "sc
 import de_cite_crawl as de_cite  # noqa: E402
 from geo_presales_core.crawler import answer_body  # noqa: E402
 from geo_presales_core.lexicon import load_lexicon as core_load_lexicon  # noqa: E402
-from geo_presales_core.sentiment import brand_signal_stats, claim_signals  # noqa: E402
+from geo_presales_core.sentiment import (  # noqa: E402
+    brand_signal_stats, claim_signals, default_question_types)
 from geo_presales_core.util import (  # noqa: E402
     case_sensitive_for,
     find_alias_spans,
@@ -51,9 +52,6 @@ from geo_presales_core.util import (  # noqa: E402
 # ---------- de-cite / UI strip (markdown crawler exports) ----------
 
 
-# 题库没写 question_types 时按诊断意图给默认值：发现、对比、评估进情感样本（references/sentiment.md「样本口径」）
-DEFAULT_QUESTION_TYPES = {"discovery": "visibility,sentiment", "competitor": "visibility,sentiment",
-                          "evaluation": "sentiment", "sentiment": "sentiment"}
 
 def strip_answer_text(text: str) -> str:
     """去引用标记、平台组件与商品卡渠道列，和提及率读同一份正文；再去掉残留的 ``[N]`` 角标。"""
@@ -133,7 +131,7 @@ def load_bank(path: str) -> list[dict]:
                 # 选词导出的五列上传 CSV 没有 question_types：按诊断意图补默认映射（样本口径见 sentiment.md），
                 # 否则情感样本恒为 0（Zhiqinghe 2026-11-26）
                 "analysis_type": (row.get("question_types") or row.get("analysis_type")
-                                  or DEFAULT_QUESTION_TYPES.get(str(row.get("diagnosis_intent") or "").strip().casefold(), "")),
+                                  or default_question_types(row.get("diagnosis_intent"))),
                 "tags": tags,
             })
     else:
