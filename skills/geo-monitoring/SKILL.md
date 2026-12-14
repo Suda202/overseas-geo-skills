@@ -3,12 +3,12 @@ name: geo-monitoring
 description: Use when collecting GEO answers on a Prompt set — the 3-run quality trial per Prompt on each monitored platform, the formal Before baseline (7 runs per query × platform × country × language), daily or periodic collection and re-running failed cells — when checking whether a raw collection directory is trustworthy before any metric (field-layer mixing, lost reference definitions, empty citation fields, failed answers, unregistered platforms). Owns the single collector (scripts/collect_answers.py, also used by the presales pipeline and the selection research pre-run), the per-platform field contract and the crawl integrity check. Do not use for researching, writing, adding, merging, picking or locking Prompts (geo-prompt-selection-builder and the client Base), for the presales diagnosis report or the after-sales baseline HTML report (geo-presales-report-builder), for defining metric calibers or brand recognition (geo-metrics), or for diagnosing why the brand underperforms and deciding optimisation actions (geo-presales-report-builder, gap diagnosis).
 metadata:
   author: Overseas GEO Project
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # GEO Monitoring（监测）
 
-监测只做爬虫的活：把题按约定次数跑出来，查采集完整，再出基线报告、把缺口交给内容团队。写题、改题、挑正式题、锁版都不在这里（选词 `geo-prompt-selection-builder` 和对客确认表）。
+监测只做爬虫的活：把题按约定次数跑出来，查采集完整。基线报告由 `geo-presales-report-builder` 出（`prepare_baseline.py`），缺口诊断也在那里。写题、改题、挑正式题、锁版都不在这里（选词 `geo-prompt-selection-builder` 和对客确认表）。
 
 ## 跑几次
 

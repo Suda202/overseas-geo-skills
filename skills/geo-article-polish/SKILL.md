@@ -3,7 +3,7 @@ name: geo-article-polish
 description: 海外 GEO 生文流水线最后阶段（质检与后处理）。对生成的文章做合并容错、违禁词清洗、链接可用性校验与失效替换、社交帖子形态兜底、机械质检，输出可直接发布的最终文章。当文章已生成、需要清洗/校验链接/质量检查时使用。
 metadata:
   author: Overseas GEO Project
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # GEO 质检与后处理（geo-article-polish）

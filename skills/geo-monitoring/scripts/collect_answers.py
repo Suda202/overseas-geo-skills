@@ -24,8 +24,8 @@ manifest，不进任何分母（integrity D5）。AIO 例外：接口 success �
     python3 scripts/collect_answers.py --questions <题库.csv> --out <采集目录> --regions US --check-only
     python3 scripts/collect_answers.py --questions <题库.csv> --out <采集目录> --regions US --platforms all
 
-平台：默认 chatgpt,gemini,aimode,overview；`--platforms all` 采 Scrapeless 支持的全部 8 个
-（另含 perplexity、copilot、grok、alexa）。各平台 input 参数不同，见 platform_input()。
+平台：默认 chatgpt,gemini,aimode,overview；`--platforms all` 采平台登记表
+（geo-metrics core platforms.py）里的全部平台，当前 9 个（另含 perplexity、copilot、grok、alexa、bingaimode）。各平台 input 参数不同，见 platform_input()。
 
 退出码：0 全部有效；1 有格重试耗尽，已移出分母并登记；2 输入、环境、鉴权或余额错误；
 3 仅 --check-only：还有格待采。

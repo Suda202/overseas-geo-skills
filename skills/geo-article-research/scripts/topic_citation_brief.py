@@ -22,6 +22,7 @@ import ast
 import collections
 import hashlib
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -40,7 +41,7 @@ def as_list(v):
 
 def norm(u: str) -> str:
     p = urlparse(u.strip())
-    return f"{p.scheme}://{p.netloc.lower().removeprefix('www.')}{p.path.rstrip('/')}" if p.netloc else u.strip()
+    return f"{p.scheme}://{p.netloc.lower().removeprefix('www.')}{p.path.rstrip('/')}{'?' + p.query if p.query else ''}" if p.netloc else u.strip()
 
 
 def page_kind(url: str, text: str) -> str:
@@ -50,15 +51,17 @@ def page_kind(url: str, text: str) -> str:
 
 
 def _kind(s: str) -> str:
-    for kind, keys in (("社区讨论", ("reddit.com", "forum", "/r/", "quora.com", "advrider")),
+    for kind, keys in (("社区讨论", ("reddit.com", "forum", "/r/", "quora.com")),
                        ("视频", ("youtube.com", "youtu.be")),
                        ("对比", (" vs ", "-vs-", " versus ", "comparison", "compare")),
                        ("测评", ("review",)),
-                       ("榜单", ("best-", "best ", "top-", "top ", "/best")),
-                       ("电商/商品页", ("amazon.", "/products/", "/product/", "/p/", "/dp/", "shop")),
+                       ("榜单", ("best-", "best ", "top ", "/best")),
+                       ("电商/商品页", ("amazon.", "/products/", "/product/", "/p/", "/dp/", "/shop", "shopify")),
                        ("指南/教程", ("guide", "how-to", "how to"))):
         if any(k in s for k in keys):
             return kind
+    if re.search(r"(?<![a-z])top-", s):
+        return "榜单"
     return ""
 
 
@@ -99,6 +102,8 @@ def main() -> None:
         "reasons": collections.defaultdict(list), "status": collections.Counter()})
 
     for line in (d / "readings/answers.jsonl").open():
+        if not line.strip():
+            continue
         r = json.loads(line)
         q = qmeta.get(r["question_id"], {})
         topic = q.get("topic") or "(无主题)"
@@ -120,7 +125,7 @@ def main() -> None:
                 if v.get("code") in ("D-TOP", "D-REC") and v.get("quote"):
                     t["reasons"][brand].append({"code": v["code"], "quote": v["quote"], "constraint": v.get("constraint", ""),
                                                 "question_id": r["question_id"], "platform": r["platform"]})
-        elif r.get("target_mentioned") == "True":
+        elif r.get("target_mentioned") in (True, "True", "true"):
             t["status"]["提及(未标注)"] += 1
 
     out = {"target": target, "topics": []}
@@ -136,7 +141,7 @@ def main() -> None:
                         "fetched": pg.get("status", "未抓取"), "target_on_page": pg.get("target_on_page"),
                         "competitors_on_page": pg.get("competitors_on_page", []), "excerpt": " ".join(txt.split())[:400]})
         reasons = {b: v[: a.reasons] for b, v in sorted(t["reasons"].items(), key=lambda kv: -len(kv[1]))}
-        errs = [e for e in fact_errors if qmeta.get(e.get("question_id"), {}).get("topic") == topic]
+        errs = [e for e in fact_errors if (qmeta.get(e.get("question_id"), {}).get("topic") or "(无主题)") == topic]
         out["topics"].append({"topic": topic, "questions": sorted(t["questions"]), "answers": t["answers"],
                               "target_status": dict(t["status"]), "top_pages": top,
                               "reasons": reasons, "fact_errors": errs})

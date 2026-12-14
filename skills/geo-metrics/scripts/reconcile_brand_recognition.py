@@ -101,7 +101,7 @@ def build_brands(lexicon_path: Path) -> tuple[list[dict], dict]:
     brands, dropped = [], []
     for entry in entries:
         aliases = []
-        for alias in [entry["name"], *entry["aliases"]]:
+        for alias in entry["aliases"]:  # core 已补品牌名；exclude_canonical_alias 的不补
             key = normalize_text(alias)
             if owner.get(key, entry["name"]) != entry["name"]:
                 dropped.append({"alias": alias, "brand": entry["name"], "kept_by": owner[key]})
@@ -149,7 +149,7 @@ def iter_answers(collect_dirs: list[Path], stats: dict):
     for root in collect_dirs:
         for path in sorted(root.rglob("*.json")):
             platform_dir = next((p for p in path.parents if p.name.startswith("scraper.")), None)
-            if platform_dir is None or not path.stem.isdigit():
+            if platform_dir is None or not re.fullmatch(r"\d+(?:-r\d+)?", path.stem, re.I):
                 continue
             platform = platform_dir.name.split(".", 1)[1]
             stats["files"] += 1

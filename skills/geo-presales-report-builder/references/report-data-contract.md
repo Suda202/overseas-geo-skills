@@ -44,9 +44,9 @@
 }
 ```
 
-- `brands` 只列展示的 5 个品牌中在该回答里出现过的，`rank` 是首次出现次序。
+- `brands` 列出词表全集中在该回答正文被识别到的品牌，`rank` 是首次出现次序。
 - `citation_occurrences` = 该回答正文里 pill（`([来源名][N])`）的出现次数；`citation_share` = 其中指向本品官网的比例。**引用份额有四个计算层级且都保留**：单条回答（本字段）、单题（`records[].citation_share`）、单平台（平台切片的 `kpis.official_share`）、多回答多平台（`||` 切片）。
-- `citations` 只来自正文 pill；正文没有 pill 的回答计 0 次引用，**不拿供应商字段的来源清单充数**。缺定义行的 pill 按位置回退解析 URL（那是解析，不是计数来源），解析不出则记 unresolved。列表来自该平台自己的引用字段（AIO=`source`、Gemini=`citations`、ChatGPT=`content_references`、Perplexity=`web_results`），URL 为空或为平台站内跳转的条目已丢弃。
+- `citations` 由 geo-metrics 的引用抽取生成；优先按供应商字段的 `cited_count` 计次，字段缺失时按正文 pill 回退（Alexa 走平台编号映射）；不把只有检索记录、未引用的来源充数。缺定义行的 pill 按位置回退解析 URL（那是解析，不是计数来源），解析不出则记 unresolved。列表来自该平台自己的引用字段（AIO=`source`、Gemini=`citations`、ChatGPT=`content_references`、Perplexity=`web_results`），URL 为空或为平台站内跳转的条目已丢弃。
 - `comparison`（只有对比题的回答有，`attach_comparison.py` 写）：`{winner, opponent, quote, outcome}`，抽屉「对比结论」展示 AI 推荐了谁和原句。
 - **中文译文**：采集数据不含译文，由 `export_translations.py` 导出原文、外部翻译后经 `attach_translations.py` 回填为 `answer_zh_html`。缺字段时抽屉只显示「回答原文」一个 tab。
 - `answer_html` 与 `answer_zh_html` 都是在数据层由 markdown 转换并转义过的成品 HTML，渲染层直接注入，不要再二次转义。
@@ -183,7 +183,7 @@
 - `platforms` 是列顺序，取值来自 `meta.platforms`（不含「全部平台」）。
 - 每个 metric 是行数组，行对象字段：`name`（含 ★）、`target`（布尔，可选）、`vals`（数字数组，与 `platforms` 同序）。缺失值用 `null`。
 - `rank` 的 `vals` 是一位小数，`mention`/`share`/`sent`/`official` 是百分比数值。
-- 行集合与 `competition.mention` 一致（也就是 `slice.brand_display`，最多 5 行），但**行序按正向占比从大到小**（Suda 2026-11-27；无信号品牌按「—」排最后）。页面情感总览条与 `report-engine.js` 现算的 `sentiment.matrix` 用同一排序，所以 `check_engine_parity.js` 比对的行序也按正向占比，不按提及率。
+- 行集合与 `competition.mention` 一致（也就是 `slice.brand_display`，默认补足 7 行，配置品牌更多时保留全数），但**行序按正向占比从大到小**（Suda 2026-11-27；无信号品牌按「—」排最后）。页面情感总览条与 `report-engine.js` 现算的 `sentiment.matrix` 用同一排序，所以 `check_engine_parity.js` 比对的行序也按正向占比，不按提及率。
 
 **sources**
 
@@ -230,18 +230,18 @@
 - `discovery` 是布尔，取该题的诊断意图是否为 `discovery`；`target_in_question` 是布尔，取题面是否点名目标品牌（用与正文识别同一套别名匹配）；`mentioned` 是布尔，取目标品牌在该题的有效回答里是否出现过；该题在本切片无有效答案时 `mentioned` 为 `null`（与 `rank` 的 `—` 同步）。
 - `mention_rank`（本题的提及率排名，按提及回答数在全部纳入对象里排并列名次，本品没被提到为 `—`）、`position`（本品被提到时的平均提及位置）、`citation_rate`（正文至少引用一次官网的回答 ÷ 有效回答）给问题明细用；`rank` 是旧字段（本品平均位置，没提到时写对象总数），保留兼容。
 - 前三者原是内容规划「官网阵地」清单的取数判据（内容规划模块 2026-11-07 已从 HTML 删掉，字段保留）：**`(discovery || target_in_question) && !mentioned`** 才是内容缺口。理由是该题的目标品牌为被期待对象——发现题里用户没点名品牌，品牌本该争夺一席；题面点名目标品牌时，AI 说不出它的话就是缺口；而题面只点名竞品的评价题、以及只问品类选择标准的品类认知题不算。**不要**让渲染层去比 `intent` 的中文标签或 `mention_rate` 的百分比字符串。
-- `sentiment` 仅情绪题有值，其余为 `null`。**该列是目标品牌口径**（目标品牌在该题该切片判读句子的正向情感占比）；`—` 表示目标品牌在该切片无正负句，属正常空值，不是回填缺陷——发现题的回答常只罗列品牌（中性提及），评价题问竞品时目标品牌可能不在答案里（Bewinch 实测：有值 126 条，其余 `—` 全部核实为真实无正负句）。抽屉内「每个回答的逐品牌情感」是另一个功能（`details[key].sentiment`），两者定位不同。
-- **`details[key].sentiment` 有提及门禁**：只列该回答里**真的被判出过句子**的品牌（`build_answer_sentiment` 按 `(question_id, region, platform)` 匹配判读结果），没提到的品牌不出现。聚合板块（主题矩阵、品牌占比条）是全批次统计，换展示品牌可整体替换；逐回答**不得硬塞**——客户中途换竞品的完整规则见 [客户中途换竞品](competitor-swap.md)。
+- `sentiment` 仅情绪题有值，其余为 `null`。**该列是目标品牌口径**（目标品牌在该题该切片的正向 Claim 信号占比）；`—` 表示目标品牌在该切片无正负 Claim 信号，属正常空值，不是回填缺陷——发现题的回答常只罗列品牌（中性提及），评价题问竞品时目标品牌可能不在答案里。抽屉内「每个回答的逐品牌情感」是另一个功能（`details[key].sentiment`），两者定位不同。
+- **`details[key].sentiment` 有提及门禁**：只列该回答里**有 Claim 信号**的品牌（`build_answer_sentiment` 按 `(question_id, region, platform)` 匹配判读结果），没提到的品牌不出现。聚合板块（主题矩阵、品牌占比条）是全批次统计，换展示品牌可整体替换；逐回答**不得硬塞**——客户中途换竞品的完整规则见 [客户中途换竞品](competitor-swap.md)。
 - `mention_rate`/`share`/`citation_share` 是该题在该切片下的值。
 
 ## 口径来源
 
 - 可见度、声量、平均提及位置、引用、机会分档：复用 `geo-metrics/scripts/geo_presales_core` 的 `prepare_answers` 与 `compute_metrics`。
-- 正式可见度只用 Discovery 意图。情绪样本用 `analysis_type` 含 sentiment 的题。
+- 可见度和引用统计覆盖所选切片的全部有效回答，不限发现题。情感样本按 geo-metrics `SENTIMENT_INTENTS`（发现、替代、对比、评估、信任）选题。
 - 声量份额分母 = 全部纳入对象的提及次数之和；纳入对象 = 目标品牌 + 全部配置竞品 + 开放品牌词表命中的品牌。
-- 空答案（正文为空）不进入任何分母。
-- `kpis.official_share`（引用份额）= 有效 Discovery 回答正文 pill 中指向目标品牌官网的次数 ÷ 同切片全部 pill 次数，分子分母都不去重；`sources.types`（来源类别）、`sources.domains`、`sources.pages`、`sources.official_pages` 的份额与它同分母、同样不去重。
-- `kpis.official_citation_rate`（官网引用率）= 正文至少有一个 pill 指向目标品牌官网的有效 Discovery 回答数 ÷ 有效 Discovery 回答数；`official_citation_counts` 以 `分子/分母` 给出，无回答时为 `—` 与 `0/0`。按回答计票，与 `official_share`（按次数）和 `linked_mention_rate`（分母是被提及的回答）都不同。只供统计与下游读取，`render_report.slim_for_html` 会剥掉，不进售前 HTML。
-- `kpis.linked_mention_rate`（带官网的提及率）= 目标品牌被提及的有效 Discovery 回答中，正文至少有一个 pill 指向其官网的回答数 ÷ 目标品牌被提及的有效 Discovery 回答数；`linked_mention_counts` 以 `分子/分母` 给出。未被提及时为 `—` 与 `0/0`。`competition_all[].linked_mention_rate` 是各对象按同一口径的小数值（无提及为 `null`）。它与 `official_share`（官网引用次数 ÷ 全部引用次数）分母不同、回答不同问题，不得互相换算。各平台给链接的方式不同，跨平台比较看平台切片，不拿「全部平台」切片的数去比单个平台。这三个字段只供统计与下游读取，`render_report.slim_for_html` 会把它们剥掉，不进售前 HTML。
+- 正文为空的回答不进提及、引用及情感分母；AIO 返回成功但未触发概览时，仍算采集有效。
+- `kpis.official_share`（引用份额）= 有效回答中指向目标品牌官网的引用次数 ÷ 同切片全部引用次数，分子分母都不去重；`sources.types`（来源类别）、`sources.domains`、`sources.pages`、`sources.official_pages` 的份额与它同分母、同样不去重。
+- `kpis.official_citation_rate`（官网引用率）= 至少引用一次官网的有效回答数 ÷ 有效回答数；`official_citation_counts` 以 `分子/分母` 给出，无回答时为 `—` 与 `0/0`。按回答计票，与 `official_share`（按次数）和 `linked_mention_rate`（分母是被提及的回答）都不同。只供统计与下游读取，`render_report.slim_for_html` 会剥掉，不进售前 HTML。
+- `kpis.linked_mention_rate`（带官网的提及率）= 在提及目标品牌的有效回答中，至少引用其官网一次的回答数 ÷ 提及目标品牌的有效回答数；`linked_mention_counts` 以 `分子/分母` 给出。未被提及时为 `—` 与 `0/0`。`competition_all[].linked_mention_rate` 是各对象按同一口径的小数值（无提及为 `null`）。它与 `official_share`（官网引用次数 ÷ 全部引用次数）分母不同、回答不同问题，不得互相换算。各平台给链接的方式不同，跨平台比较看平台切片，不拿「全部平台」切片的数去比单个平台。这三个字段只供统计与下游读取，`render_report.slim_for_html` 会把它们剥掉，不进售前 HTML。
 
 **竞品情感矩阵（主题 × 品牌，渲染层规则）**：列顺序与情感占比条一致，按各品牌在矩阵里累计的正向占比从大到小（2026-11-27）；所有品牌在该主题都无信号的主题行不展示（整行「—」没有信息量）。引擎的 `theme_matrix.themes` 仍是全量主题，收行在 `report.js` 的 `renderSentimentMatrix` 做。

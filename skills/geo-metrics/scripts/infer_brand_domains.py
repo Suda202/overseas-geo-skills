@@ -37,12 +37,26 @@ def norm_alias(text: str) -> str:
 
 
 def collect_hosts(collect_dir: Path) -> collections.Counter:
-    """从采集 JSON 里抓出所有引用 host（宽松匹配 URL，不做引用口径判定）。"""
+    """数采集目录里被**引用**的 host，和报告同口径（core ``_citation_entries``，只读有效回答）。
+
+    2026-12-14 前这里用正则扫整份 JSON 里的 URL：检索到但没引用的结果、图片 CDN 都算进来，
+    正则还会把 Markdown 链接末尾的 ``)`` 带进 host（Gemini 审阅 10）。
+    """
+    from geo_presales_core.citations import _citation_entries
+    from geo_presales_core.crawler import answer_body, answer_validity
+
     hosts: collections.Counter = collections.Counter()
-    for path in collect_dir.glob("scraper.*/*/*.json"):
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        for match in re.finditer(r'https?://([^/\\"\s]+)', text):
-            host = normalize_host(match.group(1))
+    for path in sorted(collect_dir.glob("scraper.*/**/*.json")):
+        platform = path.relative_to(collect_dir).parts[0].split(".", 1)[1]
+        try:
+            tr = (json.loads(path.read_text(encoding="utf-8")) or {}).get("task_result") or {}
+        except (OSError, json.JSONDecodeError):
+            continue
+        text = answer_body(tr, platform)
+        if not answer_validity(text)[0]:
+            continue
+        for entry in _citation_entries(platform, tr, text):
+            host = normalize_host(str(entry.get("domain_hint") or entry.get("raw_url") or "").rstrip(")"))
             if host:
                 hosts[host] += 1
     return hosts
@@ -65,10 +79,15 @@ def infer(hosts: collections.Counter, brands: list[dict]) -> tuple[dict, list[di
         if label and label not in STOP_LABELS:
             label_counts[label][domain] += count
 
-    taken = {d for brand in brands for d in (brand.get("official_domains") or [])}
+    def declared(brand: dict) -> list[str]:
+        # 词表域名字段有两种写法，core lexicon 两个都认
+        value = brand.get("official_domains") or brand.get("domains") or brand.get("domain") or []
+        return [normalize_host(str(d)) for d in (value if isinstance(value, list) else [value]) if d]
+
+    taken = {d for brand in brands for d in declared(brand)}
     inferred: dict[str, list[str]] = {}
     for brand in brands:
-        if brand.get("official_domains"):
+        if declared(brand):
             continue                      # 已声明域名的（通常目标与配置竞品）不动
         names = {norm_alias(brand.get("name"))} | {norm_alias(a) for a in brand.get("aliases") or []}
         names.discard("")
@@ -76,7 +95,10 @@ def infer(hosts: collections.Counter, brands: list[dict]) -> tuple[dict, list[di
             if label in names:
                 found = [d for d in domains if d not in taken]
                 if found:
-                    inferred[brand["name"]] = sorted(found)
+                    # 多个别名各命中一个域名时累加，不互相覆盖
+                    slot = inferred.setdefault(brand["name"], [])
+                    slot.extend(d for d in found if d not in slot)
+                    slot.sort()
                     taken.update(found)
 
     candidates = []

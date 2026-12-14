@@ -363,8 +363,6 @@ class ComputeRegionKeyTests(unittest.TestCase):
             self.assertIn("含正负句的回答 2 条", proc.stdout)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class ClaimLayerTests(unittest.TestCase):

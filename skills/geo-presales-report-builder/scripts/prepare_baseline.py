@@ -196,7 +196,8 @@ def pipeline_cmd(cfg: dict, platforms: list) -> list:
     cmd = [sys.executable, HERE / "run_pipeline.py", "--collect", out / "collect",
            "--questions", out / "questions.csv", "--case", out / "case.json", "--lexicon", out / "lexicon.json",
            "--out-dir", out, "--regions", cfg["region"], "--platforms", ",".join(platforms),
-           "--source-limit", "0", "--target", cfg["target"]["name"], "--brand-name", name]
+           "--source-limit", "0", "--target", cfg["target"]["name"], "--brand-name", name,
+           "--repeats", str(len(cfg["runs"]))]
     cmd += ["--brands", ",".join(show)]  # 情感必出（Suda 2026-12-11）
     if cfg.get("allow_missing_sentiment"):
         cmd += ["--allow-missing-sentiment", str(cfg["allow_missing_sentiment"])]
@@ -226,7 +227,7 @@ def run_difficulty(cfg: dict) -> None:
            "--brand", cfg["target"]["name"], "--collect", *cfg["runs"],
            "--lexicon", cfg["out_dir"] / "lexicon.json", "--out", readings]
     for d in cfg["target"].get("official_domains") or []:
-        cmd += ["--official", d]
+        cmd += ["--official", d]  # layer_readings 的 --official 是 append
     rc = subprocess.run([str(c) for c in cmd]).returncode
     if rc not in (0, 1):  # 1 = 有归不上的文件，清单在 readings/issues.json，照常往下
         raise SystemExit(f"layer_readings 失败（退出码 {rc}）")
@@ -237,8 +238,9 @@ def run_difficulty(cfg: dict) -> None:
         cmd = [sys.executable, "-I", SKILLS / "geo-monitoring" / "scripts" / "changeability_domains.py",
                "--bank", cfg["bank_json"], "--collect", *cfg["runs"], "--lexicon", cfg["out_dir"] / "lexicon.json",
                "--out", ch_out]
-        for d in cfg["target"].get("official_domains") or []:
-            cmd += ["--official", d]
+        if cfg["target"].get("official_domains"):
+            # changeability_domains 的 --official 是 nargs="*"，重复写只留最后一个
+            cmd += ["--official", *cfg["target"]["official_domains"]]
         if subprocess.run([str(c) for c in cmd], stdout=subprocess.DEVNULL).returncode:
             raise SystemExit("changeability_domains.py 失败")
         change = ch_out / "changeability.csv"

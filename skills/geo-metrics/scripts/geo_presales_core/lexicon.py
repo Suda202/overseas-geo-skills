@@ -87,10 +87,14 @@ def load_lexicon(path) -> tuple[list[dict], set[str], str]:
         domains = [normalize_host(str(d)) for d in as_list(
             item.get("official_domains") or item.get("domains") or item.get("domain"))]
         aliases = [str(a).strip() for a in as_list(item.get("aliases")) if str(a).strip()]
+        # 品牌名本身也是别名：词表里 301 个品牌填了别名却漏了品牌名，读别名的调用方（情感抽取、
+        # 胜率判读）会漏认。只有 exclude_canonical_alias（品牌名是普通英文词）时不补。
+        if not item.get("exclude_canonical_alias") and name not in aliases:
+            aliases.insert(0, name)
         entry = {
             "name": name,
             "domains": [d for d in domains if d],
-            "aliases": aliases or [name],
+            "aliases": aliases,
             "type": str(item.get("type") or "competitor_open").strip(),
             # 词表里实际写的类型；没写为 None（情感单元的 brand_type 照实记，不套默认值）
             "declared_type": str(item.get("type")).strip() if item.get("type") else None,

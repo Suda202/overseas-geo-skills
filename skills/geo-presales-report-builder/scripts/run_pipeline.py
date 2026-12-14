@@ -68,12 +68,14 @@ def run(cmd: list, dry: bool, label: str) -> None:
         raise SystemExit(f"[{label}] 失败(退出码 {result.returncode}),流水线停止:{printable}")
 
 
-def missing_cells_without_manifest(collect: Path, questions: Path) -> list[str]:
+def missing_cells_without_manifest(collect: Path, questions: Path, repeats: int = 1) -> list[str]:
     """没有 collect-manifest.json 的采集目录：按题库逐格清点（2026-12-10）。
 
     只看采集目录里实际存在的「平台 × 地区」目录（香港 ChatGPT 这类本来就不采的组合不算缺）；
     题库有 region 列时只核对属于该地区的题，空 region 表示所有地区都要有。
-    题号取 id 列，空时按行序（与 build_report_data 一致）；一道题只要有 NNNN.json 或 NNNN-rK.json 任一文件就算采到；文件是否有效归阶段 0 查。"""
+    题号取 id 列，空时按行序（与 build_report_data 一致）；一道题的文件数（NNNN.json、NNNN-rK.json 合计）
+    少于 repeats 次就算缺，缺几次写在格子后面；文件是否有效归阶段 0 查。"""
+    from collections import Counter
     import csv
     with questions.open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
@@ -81,14 +83,15 @@ def missing_cells_without_manifest(collect: Path, questions: Path) -> list[str]:
     for platform_dir in sorted(collect.glob("scraper.*")):
         for region_dir in sorted(p for p in platform_dir.iterdir() if p.is_dir()):
             region = region_dir.name.upper()
-            have = {f.name.split(".")[0].split("-r")[0] for f in region_dir.glob("*.json")}
+            have = Counter(f.name.split(".")[0].split("-r")[0] for f in region_dir.glob("*.json"))
             for index, row in enumerate(rows, 1):
                 row_region = str(row.get("region") or "").strip().upper()
                 if row_region and row_region != region:
                     continue
                 qid = str(row.get("id") or "").strip() or f"{index:04d}"  # 与 build_report_data 同一取法
-                if qid not in have:
-                    missing.append(f"{platform_dir.name}/{region_dir.name}/{qid}")
+                if have[qid] < max(1, repeats):
+                    gap = f"（{have[qid]}/{repeats} 次）" if have[qid] else ""
+                    missing.append(f"{platform_dir.name}/{region_dir.name}/{qid}{gap}")
     return missing
 
 
@@ -96,7 +99,7 @@ def stage_collect(args) -> None:
     """阶段 -1：采集目录是否齐全。采集要付费，驾驶脚本只检查、不代跑。"""
     manifest = args.collect / "collect-manifest.json"
     if args.collect.exists() and not manifest.exists():
-        missing = missing_cells_without_manifest(args.collect, args.questions)
+        missing = missing_cells_without_manifest(args.collect, args.questions, args.repeats)
         if not missing:
             print(f"✓ [-1 采集] {args.collect} 没有 manifest,按题库逐格清点:齐全")
             return
@@ -194,12 +197,29 @@ def resolve_case(args) -> None:
     args.case = derived
 
 
+def collect_fingerprint(collect: Path) -> str:
+    """采集目录指纹：文件相对路径、大小、修改时间。重建或补采后指纹变，旧的通过标记失效。"""
+    import hashlib
+    h = hashlib.sha256()
+    for f in sorted(collect.glob("scraper.*/**/*.json")):
+        st = f.stat()
+        h.update(f"{f.relative_to(collect)}|{st.st_size}|{st.st_mtime_ns}\n".encode())
+    return h.hexdigest()
+
+
 def stage_crawl_integrity(args, out: Path) -> None:
     audit = out / "crawl-integrity.json"
     passed = out / "crawl-integrity.passed"
-    if audit.exists() and passed.exists():
-        print(f"✓ [0 采集校验] 已通过 {audit}(重跑请先删除)")
+    fingerprint = collect_fingerprint(args.collect) if args.collect.exists() else ""
+    previous = set(passed.read_text(encoding="utf-8").splitlines()) if passed.exists() else set()
+    if (audit.exists() and f"collect={fingerprint}" in previous
+            and previous.intersection({"exit=0", "exit=1"})):
+        print(f"✓ [0 采集校验] 已通过 {audit}(采集目录没变；重跑请先删除)")
         return
+    if passed.exists() and not args.dry_run:
+        # 通过标记记的是上一版采集目录：基线重建或补采后必须重新审计（2026-12-14 外部审查）
+        print("○ [0 采集校验] 采集目录和上次审计时不一样，重新审计")
+        passed.unlink()
     # 审计在阻断时也会写出 crawl-integrity.json：只认通过标记，修完采集重跑一定会重新检查（2026-12-10）
     target = args.target or case_brand(args.case) or "-"
     cmd = [sys.executable, CRAWL_INTEGRITY, "--collect-dir", args.collect,
@@ -220,7 +240,7 @@ def stage_crawl_integrity(args, out: Path) -> None:
         raise SystemExit(f"[0 采集校验] 审计脚本失败(退出码 {result.returncode})")
     if result.returncode == 1:
         print(f"⚠ [0 采集校验] 有警告(退出码 1),不暂停;逐条看过 {audit},需要降级口径的写进报告可用性说明")
-    passed.write_text(f"exit={result.returncode}\n", encoding="utf-8")
+    passed.write_text(f"exit={result.returncode}\ncollect={fingerprint}\n", encoding="utf-8")
 
 
 def case_brand(case: Path) -> str:
@@ -244,7 +264,10 @@ def stage_lexicon(args) -> None:
                "--collect-dir", args.collect, "--lexicon", args.lexicon, "--case", args.case,
                "--out", candidates, "--check", "--show-unknown", "0"]
         print(f"→ [1 词表查漏] {' '.join(str(c) for c in cmd)}")
-        if not args.dry_run and subprocess.run([str(c) for c in cmd]).returncode == 1:
+        rc = 0 if args.dry_run else subprocess.run([str(c) for c in cmd]).returncode
+        if rc not in (0, 1):
+            raise SystemExit(f"[1 词表查漏] mine_brand_lexicon 失败(退出码 {rc}),查漏没有跑成")
+        if rc == 1:
             message = (f"[1 词表查漏] 有 A 档候选没进词表，或有疑似同一品牌拆成两条(见上方清单与 {candidates} 的 tier 列):"
                        f"同类厂商收进 brands 并写 same_category,不是品牌的写进 stopwords;同一家合并成一条,"
                        f"确是两家写进 distinct_brands,再重跑。不处理会让声量份额分母偏小、竞品漏判或被拆低。")
@@ -496,7 +519,9 @@ def stage_diagnosis_prep(args, out: Path) -> None:
         print(f"→ [2d 诊断素材] 读数 → 障碍 → 难度 → 素材包,写到 {prep}/")
         return
     bank, target = prep_bank(args, out)
-    official = [f"--official={d}" for d in target.get("domains") or []]
+    domains = list(target.get("domains") or [])
+    official = [f"--official={d}" for d in domains]  # layer_readings：action="append"
+    official_all = ["--official", *domains] if domains else []  # changeability_domains：nargs="*"，重复写只留最后一个
     readings, change, diff = prep / "readings", prep / "changeability", prep / "difficulty"
     cmd = [sys.executable, GAP / "layer_readings.py", "--bank", bank, "--collect", args.collect,
            "--lexicon", args.lexicon, "--out", readings, *official]
@@ -505,7 +530,7 @@ def stage_diagnosis_prep(args, out: Path) -> None:
     if rc not in (0, 1):  # 1 = 有归不上的文件，清单在 readings/issues.json，照常往下
         raise SystemExit(f"[2d 读数] layer_readings 失败(退出码 {rc})")
     cmd = [sys.executable, MONITORING / "changeability_domains.py", "--bank", bank, "--collect", args.collect,
-           "--lexicon", args.lexicon, "--out", change, *official]
+           "--lexicon", args.lexicon, "--out", change, *official_all]
     meta = json.loads((out / "report-data.json").read_text(encoding="utf-8"))["meta"]
     extra = [d for o in meta.get("objects") or [] if o.get("role") == "competitor" for d in (o.get("domains") or [])[1:]]
     if extra:

@@ -1,3 +1,11 @@
+## 2026-12-14 外部审查第二档修复
+
+- 版本 3.28.0：修复多选约束条件拆分与产品线覆盖、诊断题计数、市场币种识别、品牌词过滤、渠道域名判断及输入错误码。
+- 本地行业档案写入时同时过滤品牌别名与正式竞品；`--bank` 模式补读 `brand_aliases` 与 `formal_competitors`。
+- 诊断题（Verification、Accuracy）不占 60 题上限、不计标签门槛，从 W52 的数量检查排除；W32 币种表补两字母市场码。
+- `_on_site` 只认主域名同名的同站其他国家域名，discuss.python.org 不再命中 discuss.com.hk。竞品不是数组时报 `invalid_type`。
+- 共享数字识别保留「十分」「百科」等日常用词，并正确解析「三百二十」；补充资料 CSV 有 UTF-16 标记时按 UTF-16 读取。
+
 ## 3.27.0（2026-12-10）finalize 把品牌资料并进题库；validator 认对象形式的竞品
 
 - 触发依据：Suda 2026-12-10 审阅「生词 → 售前 HTML」链路后要求修。线上跑出的 `bank.json`（IOTCOMM、Ulike、希斯曼）都没有 `case_fields` 和竞品：`input-contract.md` 规定这几项照抄进 `config`，但 runner 交给 agent 抄，agent 漏抄；报告侧 `run_pipeline.py` 取不到竞品，IOTCOMM 的 report/case.json 只能手工补且漏了竞品。

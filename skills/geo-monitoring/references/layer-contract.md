@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | `chatgpt` | `task_result.result_text` | `content_references` | `search_result`、`links`、`sse_data` | 未单独保存 |
 | `gemini` | `task_result.result_text`（`rawtext` 供对照） | `citations` | 未公开独立字段 | `citations` |
-| `aimode` | `task_result.result_md`（`result_text` 供对照） | `citations` | 本批多为空 | `citations`；另有 `result_html` 可做 DOM 核验 |
+| `aimode` | `task_result.result_text`（与 core `crawler.ANSWER_FIELD` 一致；`result_md` 混有 base64 图片与 HTML 块，不读） | `citations` | 本批多为空 | `citations`；另有 `result_html` 可做 DOM 核验 |
 | `overview` | `task_result.content`（`rawtext` 供对照） | `source` | `web_source`（不直接用于引用统计） | `source` |
 | `perplexity` | `task_result.result_text` | `web_results`（含 `cited_count=0` 的未引用检索结果） | 无独立字段 | `web_results` |
 | `copilot` | `task_result.result_text` | `citations` | `links`（含 bingapis favicon 链接，不算来源） | `citations` |

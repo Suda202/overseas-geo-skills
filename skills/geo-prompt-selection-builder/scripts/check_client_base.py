@@ -90,6 +90,11 @@ def text(v):
     return "" if v is None else str(v)
 
 
+def items(v):
+    values = v if isinstance(v, list) else [v]
+    return [text(x).strip() for x in values if text(x).strip()]
+
+
 def ids(v):
     return [x.get("id") if isinstance(x, dict) else x for x in (v or [])]
 
@@ -143,7 +148,7 @@ def check_matrix_v2(rows, prompt_rows):
     seen = {}
     for r in rows:
         scene = text(r.get("使用场景"))
-        cons = "/".join(sorted(t for t in text(r.get("约束条件")).split("/") if t))
+        cons = " / ".join(sorted(items(r.get("约束条件"))))
         if scene and cons:
             label = text(r.get("切片编号")) or r.get("record_id")
             seen.setdefault((scene, text(r.get("目标客户")), text(r.get("意图类型")), cons), []).append(label)
@@ -214,7 +219,7 @@ def check_prompts_v2(rows, matrix):
 
 def buyer_constraints(r):
     """一行的约束条件（三张表共用的选项字段「约束条件」）。"""
-    return {x for x in text(r.get("约束条件")).split("/") if x}
+    return set(items(r.get("约束条件")))
 
 
 HYPOTHESIS_SOURCES = {"query fan-outs", "AI 追问", "模型建议问题",  # 模型生成、背后没有真实用户（2026-11-04）
@@ -287,13 +292,17 @@ def check_constraint_table(rows, matrix_options, prompt_rows):
     """约束条件表（3.11.0；3.12.0）：一行一个约束条件选项，和三张表的选项名单一致；品牌情况、相对竞品取值合法；
     相对竞品不是「未知」的写了依据；提示词库里没有挂「品牌情况：没有 / 待确认」的条件的题。"""
     problems = []
-    names = {text(r.get("约束条件")).strip(): r for r in rows if text(r.get("约束条件")).strip()}
+    names = {text(r.get("约束条件")).strip() for r in rows if text(r.get("约束条件")).strip()}
     for name in sorted(set(matrix_options) - set(names)):
         problems.append(f"约束条件表缺「{name}」这一行（三张表的选项每个都要有一行）")
     for name in sorted(set(names) - set(matrix_options)):
         problems.append(f"约束条件表有「{name}」，提示词矩阵的「约束条件」选项里没有（名字要一字不差）")
     lacking = {}
-    for name, r in names.items():
+    for r in rows:
+        name = text(r.get("约束条件")).strip()
+        if not name:
+            continue
+        line = text(r.get("产品线")).strip()
         status, vs = text(r.get("品牌情况")), text(r.get("相对竞品"))
         if status not in BRAND_STATUS:
             problems.append(f"约束条件「{name}」：「品牌情况」要填 {' / '.join(BRAND_STATUS)}，现在是「{status or '空'}」")
@@ -302,9 +311,12 @@ def check_constraint_table(rows, matrix_options, prompt_rows):
         elif vs != "未知" and not text(r.get("相对竞品依据")).strip():
             problems.append(f"约束条件「{name}」：相对竞品为{vs}，没写「相对竞品依据」（公开数字、对哪几家）")
         if status in ("没有", "待确认"):
-            lacking[name] = status
+            lacking[(name, line)] = status
     for r in prompt_rows:
-        hit = [f"{c}（{lacking[c]}）" for c in text(r.get("约束条件")).split("/") if c in lacking]
+        line = text(r.get("产品线")).strip()
+        hit = [f"{c}（{status}）" for c in items(r.get("约束条件"))
+               for (name, row_line), status in lacking.items()
+               if c == name and (not line or not row_line or line == row_line)]
         if hit:
             problems.append(f"提示词 {text(r.get('编号'))} 挂了品牌没有或待确认的条件「{'、'.join(hit)}」：去掉这个条件或删题")
     return problems

@@ -374,7 +374,10 @@ def main() -> int:
     quoted: set[str] = set()
     for c in a.case:
         quoted |= case_sentences(_load(c))
-    print(f"已并入 {merge(a.industry, category, market, brand, extract(bank, brand, a.competitor, quoted), [])}")
+    competitors = list(a.competitor or [])
+    competitors += [c.get("name", "") for c in (cfg.get("competitor_selection") or {}).get("formal_competitors") or [] if isinstance(c, dict)]
+    competitors += [a for a in cfg.get("brand_aliases") or [] if isinstance(a, str)]
+    print(f"已并入 {merge(a.industry, category, market, brand, extract(bank, brand, competitors, quoted), [])}")
     return 0
 
 

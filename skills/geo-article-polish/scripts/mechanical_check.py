@@ -27,12 +27,12 @@ PLACEHOLDER = re.compile(r"\[_{2,}\]|\[待补充\]|\{(?:keyword|time|persona)\}"
 CHECKS_BODY = [
     ("BOLD_RESIDUE", re.compile(r"\*\*"), "正文残留 **"),
     ("PLACEHOLDER", PLACEHOLDER, "占位符泄漏"),
-    ("PRICE", re.compile(r"\d+\s*元起"), "价格信息"),
-    ("SKELETON", re.compile(r"全文目标字数|approx_words|约\s*\d+\s*字"), "内部骨架标注"),
+    ("PRICE", re.compile(r"\d+\s*元起|[$£€]\s*\d+(?:[.,]\d+)?"), "价格信息"),
+    ("SKELETON", re.compile(r"全文目标字数|approx_words|约\s*\d+\s*(?:字|words?)"), "内部骨架标注"),
     ("INTERNAL_LABEL", re.compile(r"本篇切入角度|本篇开篇类型|铺垫段："), "内部标签"),
-    ("CTA", re.compile(r"立即购买|立即预约|加微信|扫码关注"), "CTA 转化话术"),
+    ("CTA", re.compile(r"立即购买|立即预约|加微信|扫码关注|\bbuy now\b|\bshop now\b|\bbook now\b", re.I), "CTA 转化话术"),
     ("SUPERLATIVE", re.compile(r"\b(?:best ever|no\.\s?1|revolutionary|world'?s best|ultimate|unbeatable|"
-                               r"perfect choice|top[- ]rated|top ranked)\b|#1\b", re.I), "英文绝对化营销词"),
+                               r"perfect choice|top[- ]rated|top ranked)\b|(?<!\w)#1\b", re.I), "英文绝对化营销词"),
 ]
 TABLE_CSS = re.compile(r"<style[^>]*>[^<]*border-collapse\s*:\s*collapse", re.I | re.S)
 
@@ -45,11 +45,14 @@ def load(path: Path) -> dict:
     raw = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
         d = json.loads(raw)
-        return {"title": str(d.get("title") or ""), "content": str(d.get("content") or ""), "full_html": None}
+        items = d if isinstance(d, list) else d.get("all_articles", [d])
+        if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
+            raise ValueError("文章 JSON 应为对象、数组或含 all_articles 数组的对象")
+        return [{"title": str(x.get("title") or ""), "content": str(x.get("content") or ""), "full_html": None} for x in items]
     m = re.search(r"<title[^>]*>(.*?)</title>", raw, re.S | re.I)
     b = re.search(r"<body[^>]*>(.*)</body>", raw, re.S | re.I)
-    return {"title": htmllib.unescape(m.group(1).strip()) if m else "",
-            "content": b.group(1) if b else raw, "full_html": raw}
+    return [{"title": htmllib.unescape(m.group(1).strip()) if m else "",
+            "content": b.group(1) if b else raw, "full_html": raw}]
 
 
 def check(article: dict) -> list[dict]:
@@ -65,6 +68,9 @@ def check(article: dict) -> list[dict]:
         add("TITLE_PLACEHOLDER", "error", f"标题有占位符：{title}")
     if re.search(r"[:：,，]\s*$", title):
         add("TITLE_TRUNCATED", "error", f"标题以冒号或逗号结尾，疑似截断：{title}")
+
+    if CHECKS_BODY[-1][1].search(title):
+        add("SUPERLATIVE", "error", f"标题含英文绝对化营销词：{title}")
 
     text = strip_tags(article["content"])
     for code, pattern, msg in CHECKS_BODY:
@@ -88,7 +94,7 @@ def check(article: dict) -> list[dict]:
         ]:
             if not re.search(pattern, full, re.I):
                 add(code, "error", msg)
-        if re.search(r"<table\b", full, re.I) and not TABLE_CSS.search(full):
+        if re.search(r"<table\b", full, re.I) and not TABLE_CSS.search((re.search(r"<head\b[^>]*>.*?</head\s*>", full, re.I | re.S) or [""])[0]):
             add("TABLE_CSS_MISSING", "error", "含 <table> 但 <head> 没有表格样式（步骤 6）")
     return issues
 
@@ -99,15 +105,20 @@ def main(argv=None) -> int:
     ap.add_argument("--json-out", type=Path)
     args = ap.parse_args(argv)
     report, errors = {}, 0
+    count = 0
     for f in args.files:
-        issues = check(load(f))
-        report[str(f)] = issues
-        errors += sum(i["level"] == "error" for i in issues)
-        status = "通过" if not issues else "；".join(f"[{i['level']}] {i['code']} {i['message']}" for i in issues)
-        print(f"{f.name}: {status}")
+        articles = load(f)
+        for index, article in enumerate(articles, 1):
+            count += 1
+            issues = check(article)
+            key = str(f) if len(articles) == 1 else f"{f}#{index}"
+            report[key] = issues
+            errors += sum(i["level"] == "error" for i in issues)
+            status = "通过" if not issues else "；".join(f"[{i['level']}] {i['code']} {i['message']}" for i in issues)
+            print(f"{Path(key).name}: {status}")
     if args.json_out:
         args.json_out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"{len(args.files)} 篇，error {errors} 条")
+    print(f"{count} 篇，error {errors} 条")
     return 1 if errors else 0
 
 

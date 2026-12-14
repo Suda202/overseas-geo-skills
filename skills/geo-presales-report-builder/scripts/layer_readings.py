@@ -236,7 +236,7 @@ def main(argv=None) -> int:
                     task = payload.get("task_result") or {}
                     raw = str(task.get(ANSWER_FIELD[platform]) or "")
                     echo = str(task.get("prompt") or task.get("user_query") or task.get("user_text") or "").strip()
-                    qid, _method, code = resolver.resolve(echo, rows.get(path.stem), path.stem, rdir.name)
+                    qid, _method, code = resolver.resolve(echo, rows.get(cd.base_stem(path.stem)), path.stem, rdir.name)
                     if not qid:
                         issues.append({"code": code, "file": str(path)})
                         continue
@@ -346,7 +346,7 @@ def main(argv=None) -> int:
                     if normalize_text(name) != target_key and normalize_text(name) in same_cat]
             leader = comp[0] if comp else (None, 0)
             positions = [a["target_position"] for a in group if a["target_position"]]
-            off_urls = Counter(u for a in group for u in a["official_retrieved_urls"] + a["official_cited_urls"])
+            off_urls = Counter(u for a in group for u in set(a["official_retrieved_urls"]) | set(a["official_cited_urls"]))
             third = Counter(u for a in group for u in set(a["third_cited_urls"]))
             r = {
                 "n": n,
@@ -355,6 +355,8 @@ def main(argv=None) -> int:
                 "retrieval_n": len(obs),
                 "official_retrieved": wilson(sum(a["official_retrieved"] for a in obs), len(obs)),
                 "official_cited": wilson(sum(a["official_cited"] for a in group), n),
+                # 和官网进检索率同一分母（只算有检索字段的回答），断点 4 比较两者时用它
+                "official_cited_obs": wilson(sum(a["official_cited"] for a in obs), len(obs)),
                 "with_citation": sum(a["has_citation"] for a in group),
                 "target_mention": wilson(sum(a["target_mentioned"] for a in group), n),
                 "target_positions": positions,

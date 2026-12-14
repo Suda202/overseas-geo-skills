@@ -59,15 +59,23 @@ class TestInfer(unittest.TestCase):
 
 class TestCollectHosts(unittest.TestCase):
     def test_collects_hosts_from_crawl_json(self):
-        root = Path(tempfile.mkdtemp()) / "scraper.gemini" / "TH"
-        root.mkdir(parents=True)
-        (root / "0001.json").write_text(json.dumps({
-            "task_result": {"content": "see https://viu.com/a and https://viu.com/b"},
-            "source": [{"url": "https://www.mgtv.com/x"}],
-        }, ensure_ascii=False), encoding="utf-8")
-        counts = MODULE.collect_hosts(root.parent.parent)
-        self.assertEqual(2, counts["viu.com"])
-        self.assertEqual(1, counts["mgtv.com"])      # normalize_host 会去掉 www.
+        with tempfile.TemporaryDirectory() as temp:
+            collect = Path(temp)
+            root = collect / "scraper.gemini" / "TH"
+            root.mkdir(parents=True)
+            (root / "0001.json").write_text(json.dumps({
+                "task_result": {
+                    "result_text": "See https://uncited.example/ for another option.",
+                    "citations": [
+                        {"url": "https://viu.com/a", "cited_count": 2},
+                        {"url": "https://www.mgtv.com/x", "cited_count": 1},
+                        {"url": "https://unused.example/", "cited_count": 0},
+                    ],
+                    "search_result": [{"url": "https://retrieval.example/"}],
+                },
+            }), encoding="utf-8")
+            counts = MODULE.collect_hosts(collect)
+        self.assertEqual({"viu.com": 2, "mgtv.com": 1}, counts)
 
 
 if __name__ == "__main__":

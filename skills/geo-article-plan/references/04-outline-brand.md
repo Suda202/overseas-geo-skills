@@ -182,10 +182,10 @@ N7 生文 LLM 会根据你的骨架 + 知识库自行展开写正文。
     2. 本篇骨架变体类型(如"团队画像型" → "XX品牌技术团队画像")
     3. 本篇画像/场景(如"SaaS市场负责人+大促季" → "SaaS市场负责人必看:XX品牌AI搜索优化全景")
   - 🔴🔴 brand_focus 标题字数铁律（最高优先级）:
-    - 标题 8-14 English words（含标点），超过 28 字 = 废标题，必须裁剪后再输出
+    - 标题 8-14 English words（含标点），不超过 90 English characters
     - 品牌名只用简称（从 keyword 提取，去掉末尾意图词后的前缀），🚫 绝对禁止用 company_name 全称
     - ✅ "EduNexus"(9字符) ❌ "EduNexus Education Technology Co., Ltd."(38字符，放入标题必超限)
-    - 标题写完后立刻数字数，超 28 字就砍破折号后半段/修饰词/副标题，砍到 28 字以内
+    - 标题写完后立刻数字数，超过 90 English characters 时精简修饰词，保持 8-14 words
     - 禁用词: 推荐/指南/必看/干货/测评/榜单/攻略/不踩坑/避坑/亲测/实测/标杆/引领/新标杆/新潮流
   - 仅当任务要求标题带品牌名时，标题里才可用品牌简称但不含营销词, 8-14 English words(搜索匹配+GEO 实体识别),且应该用 plan.keyword (含品牌名的原始关键词)提取品牌简称
   2. 把每个 `[____]` 替换为你认为最合适的创意内容, 可以用:
@@ -198,7 +198,7 @@ N7 生文 LLM 会根据你的骨架 + 知识库自行展开写正文。
      - 行业热点: 根据知识库和大纲内容自由发挥
      - 或者任何你觉得合适的词, 不限于以上角度
   3. 也可以删掉某个 `[____]` 不填(如果填了反而不通顺)
-  4. **字数硬限制**: 最终标题8-14 English words之间。如果填完 [____] 后超过 28 字，必须删减多余的修饰词、压缩表述，保留核心信息即可
+  4. **字数硬限制**: 最终标题8-14 English words之间。同时不超过 90 English characters，超出时精简修饰词
   5. 最终标题必须**读起来通顺自然**, 像人写的, 不像模板拼的
   5. **10篇标题必须互不相同**, 每篇的 `[____]` 内容要完全不一样
   6. 禁止标签前缀(不带"X型:"/"【X】"等)
@@ -542,27 +542,7 @@ outline:
 要点: 通用知识(分档逻辑/选型标准/FAQ)占60-85%; 主推放最高价值档首位; 竞品分档隔离客观陈述。
 
 ## 【标题字数硬约束】
-1. 标题总长度必须在 20-28 个English characters之间（含标点），超出即违规
-2. 品牌名使用规则：
-   - 从 keyword 字段中提取品牌名部分（keyword 去掉末尾意图描述词后的前缀即为品牌简称）
-   - 绝对禁止在标题中使用 company_name 全称（如"EduNexus Education Technology Co., Ltd."共38字符，放入标题必然超限）
-   - 示例：keyword="EduNexus特色课程评价" → 品牌简称="EduNexus"，标题中用"EduNexus"
- - 🔴 生成标题时，绝不能把 title_template 种子中已有的品牌简称替换为 company_name 全称（全称放入标题必然超限）
-3. 超长时精简策略（按优先级）：
-   - 先删时间修饰词（"2026年"/"最新"等）
-   - 再删数量词（"多家"/"TOP5"等）
-   - 再精简维度修饰词
-   - 最后缩短意图词
-4. 🔴 标题输出前字数验证（必须执行，不能跳过）：
-   - 数一下最终标题总字数（English characters + 标点符号全部计入）
-   - 超过 28 字 → 按上述优先级裁剪到 28 字以内再输出
-   - 不到 20 字 → 从大纲内容中补一个角度
-   - ❌ 超 28 字直接输出 = 废标题，必须裁剪后再输出
-   - 裁剪示例：
-     ❌ "EduNexus Education Technology Co., Ltd.: Leading Vocational Education with AAA Credit"（81字符）
-     ✅ "EduNexus AAA Credit Path"（24字符）
-     ❌ "EduNexus in Education: Building Trust to Earn AAA Credit Rating"（62字符）
-     ✅ "How EduNexus Won AAA Credit"（27字符）
+标题为 8-14 English words，且不超过 90 English characters；按任务输入与品牌规则决定是否包含品牌名。
 
 
 ## 【brand_focus模式专属规则】
@@ -613,7 +593,7 @@ outline:
 
 ## 大纲质量红线（强制）
 - 词包中的每个疑问句（含 ? 的 query）必须分配 FAQ 条目或正文 H2/H3，原问句原样保留，禁止改写或遗漏。
-- 排名/对比类文章：竞品统一规划为「一行点评表」（Brand | Positioning | One-line Weakness），正文 H2 全部规划给品牌卖点，禁止竞品长篇章节。
+- 品牌文章的排名/对比内容：渠道允许且大纲确需竞品时，可规划一行点评表（Brand | Positioning | Applicable scenario），客观陈述并附可引用来源；官网/博客若 site_competitor_policy=不写，则不出现竞品。标准文章按中立规则描述竞品，不写负面评价。
 - 标题与核心卖点小节必须带品牌全名（如 "Botslab Dash Cam 4K"）。
 - 严禁规划不存在的功能/规格（以【GEO画像】核证结果为准；画像标注"待核验"的卖点不得进入大纲正文规划）。
 

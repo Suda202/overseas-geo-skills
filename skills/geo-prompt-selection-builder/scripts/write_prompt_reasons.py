@@ -39,6 +39,11 @@ def text(v):
     return "" if v is None else str(v)
 
 
+def items(v):
+    values = v if isinstance(v, list) else [v]
+    return [text(x).strip() for x in values if text(x).strip()]
+
+
 def ids(v):
     return [x["id"] for x in (v or []) if isinstance(x, dict) and "id" in x]
 
@@ -181,7 +186,7 @@ def build(matrix, lib, bank, brand, aliases, noun, base_audiences):
         scene = text(sl.get("使用场景")).strip().rstrip("。")
         named = next((a for a in aliases if a and a in text(r.get("提示词"))), brand)
         # 约束条件是多选，第一个是主约束
-        att = (text(r.get("约束条件")).split("/") or [""])[0] or None
+        att = (items(r.get("约束条件")) or [""])[0] or None
         cond = att or "这一类需求"
         p1 = situation(typ, who, cond, named if typ in ("评估", "信任", "交易", "售后") else brand, noun, att is None)
         if p1 is None:

@@ -75,34 +75,49 @@ _UNITS = set("路个個支台款次倍年月天秒时時分条條张張部種种
 
 
 
+_D = "零一二两兩三四五六七八九"
+_CJK_NUMBER = re.compile(rf"(?:([{_D}])?百)?(零)?(?:([{_D}])?十)?([{_D}])?")
+
+
 def _cjk_numbers(text: str) -> str:
-    """四路 -> 4路, 两百 -> 200, 二十四 -> 24; enough for short 约束 keywords."""
+    """四路 -> 4路, 两百 -> 200, 二十四 -> 24, 三百二十 -> 320; enough for short 约束 keywords."""
     def repl(m: re.Match) -> str:
         s = m.group(0)
         if not s:
             return ""
-        if s == "十":
-            return "10"
-        if "百" in s:
-            head, _, tail = s.partition("百")
-            return str(CJK_DIGITS.get(head, 1) * 100 + (CJK_DIGITS.get(tail, 0) * 10 if tail else 0))
-        if "十" in s:
-            head, _, tail = s.partition("十")
-            return str((CJK_DIGITS.get(head, 1) if head else 1) * 10 + (CJK_DIGITS.get(tail, 0) if tail else 0))
-        # Bare digit: needs a following measure word, otherwise it is an adverb
-        # or part of a word (一般, 一直, 一起), not a buyer condition.
         nxt = text[m.end():m.end() + 1]
-        if s in CJK_DIGITS and nxt not in _UNITS:
+        if "百" not in s and "十" not in s:
+            # Bare digit: needs a following measure word, otherwise it is an adverb
+            # or part of a word (一般, 一直, 一起), not a buyer condition.
+            if s in CJK_DIGITS and nxt not in _UNITS:
+                return s
+            # A bare 「一」 is the indefinite article or an adverb (一般, 一直,
+            # 一起, 一次找出, 一個工具), not a count; only 十/百 compounds and
+            # 兩 / 三 / 四… still convert. A real "one X" condition is written 1 個
+            # or 單一, and a miss only leaves a gate ungated while a false error
+            # blocks delivery (Antalpha 2026-10-23: 6 false 「数字 1」 errors).
+            if s == "一":
+                return s
+            return "".join(str(CJK_DIGITS.get(ch, ch)) for ch in s)
+        # A lone 百 is a word part (百科, 百度, 百分比, 百搭); a count is written 一百.
+        # A lone 十 is too (十分 = very, 十足), so it only converts before a measure
+        # word, and before 分 only as 分钟 / 分鐘.
+        if s == "百":
             return s
-        # A bare 「一」 is the indefinite article or an adverb (一般, 一直,
-        # 一起, 一次找出, 一個工具), not a count; only 十/百 compounds and
-        # 兩 / 三 / 四… still convert. A real "one X" condition is written 1 個
-        # or 單一, and a miss only leaves a gate ungated while a false error
-        # blocks delivery (Antalpha 2026-10-23: 6 false 「数字 1」 errors).
-        if s == "一":
-            return s
-        return str(CJK_DIGITS.get(s, s))
-    return re.sub(r"[零一二两兩三四五六七八九]?[百十]?[零一二两兩三四五六七八九]?", repl, text)
+        if s == "十":
+            if nxt not in _UNITS or (nxt == "分" and text[m.end() + 1:m.end() + 2] not in ("钟", "鐘")):
+                return s
+        hundreds, zero, tens, units = m.groups()
+        value = 0
+        if "百" in s:
+            value += CJK_DIGITS.get(hundreds or "一", 1) * 100
+        if "十" in s:
+            value += CJK_DIGITS.get(tens or "一", 1) * 10
+        if units:
+            # 三百五 is colloquial for 350; 三百零五 / 三百二十五 keep the plain digit
+            value += CJK_DIGITS[units] * (10 if "百" in s and "十" not in s and not zero else 1)
+        return str(value)
+    return _CJK_NUMBER.sub(repl, text)
 
 
 def _fold(text: object) -> str:

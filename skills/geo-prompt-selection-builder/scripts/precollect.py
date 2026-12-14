@@ -473,8 +473,13 @@ def _slug(text: str) -> str:
 
 def _on_site(url: str, site: str) -> bool:
     host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    name = site.split(".")[0]
-    return host == site or host.endswith("." + site) or name in host.split(".")  # capterra.ca 这类同站别的国家域名也算
+    site = site.lower().rstrip(".")
+    if host == site or host.endswith("." + site):
+        return True
+    # capterra.ca 这类同站别的国家域名也算：主域名那一段必须就是站名；discuss.python.org 的 discuss 是子域名，不算
+    parts = host.split(".")
+    cut = 2 if len(parts) > 2 and parts[-2] in {"co", "com", "org", "net", "gov", "edu", "ac"} else 1
+    return len(parts) > cut and parts[-cut - 1] == site.split(".")[0]
 
 
 def _collect_site(ws: Path, name: str, spec: dict, terms: dict, plan: dict, market: str, locale: str,

@@ -7,7 +7,7 @@
     "answer_sources": ["web_results"]
   },
   "aimode": {
-    "answer": ["result_md", "result_text"],
+    "answer": ["result_text"],
     "body_citations": ["citations"],
     "retrieval": ["search_result"],
     "answer_sources": ["citations"]

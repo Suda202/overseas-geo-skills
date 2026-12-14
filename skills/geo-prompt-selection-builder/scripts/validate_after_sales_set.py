@@ -80,15 +80,15 @@ CONTENT_STOPWORDS = set(
 )
 MARKET_CURRENCIES = [
     (r"\b(us|usa|united states|america)\b", {"USD"}),
-    (r"\b(uk|united kingdom|britain|england|scotland|wales)\b", {"GBP"}),
-    (r"\b(thailand)\b", {"THB"}),
-    (r"\b(singapore)\b", {"SGD", "USD"}),
-    (r"\b(malaysia)\b", {"MYR"}),
-    (r"\b(japan)\b", {"JPY"}),
-    (r"\b(india)\b", {"INR"}),
-    (r"\b(australia)\b", {"AUD"}),
-    (r"\b(canada)\b", {"CAD"}),
-    (r"\b(germany|france|spain|italy|ireland|netherlands|portugal|austria|belgium|eu|europe)\b", {"EUR"}),
+    (r"\b(uk|gb|united kingdom|britain|england|scotland|wales)\b", {"GBP"}),
+    (r"\b(th|thailand)\b", {"THB"}),
+    (r"\b(sg|singapore)\b", {"SGD", "USD"}),
+    (r"\b(my|malaysia)\b", {"MYR"}),
+    (r"\b(jp|japan)\b", {"JPY"}),
+    (r"\b(in|india)\b", {"INR"}),
+    (r"\b(au|australia)\b", {"AUD"}),
+    (r"\b(ca|canada)\b", {"CAD"}),
+    (r"\b(de|fr|es|it|ie|nl|pt|at|be|germany|france|spain|italy|ireland|netherlands|portugal|austria|belgium|eu|europe)\b", {"EUR"}),
 ]
 CURRENCY_PATTERNS = [
     ("SGD", r"S\$|\bSGD\b"), ("AUD", r"A\$|\bAUD\b"), ("CAD", r"C\$|\bCAD\b"),
@@ -610,6 +610,8 @@ def goal_checks(config: dict, questions: list[dict], intents: dict[int, str], wa
         ("Information", "information_named", named_info),
         ("Transactional", "交易（未开放）", False),
         ("Support", "售后（未开放）", False),
+        ("Verification", "诊断型（未开放）", False),
+        ("Accuracy", "诊断型（未开放）", False),
     ) if not ok and by_type.get(t)]
     for t, label in unasked:
         ids = by_type[t]
@@ -856,12 +858,12 @@ class BankValidator:
 
         Under 30 is a warning: something upstream may be off (rows not opened, constraints too narrow, splits not by
         decision); never pad to reach 30. Over 60 is an error: the cost cap (Suda 2026-11-12) — cut the weakest-evidence
-        Prompts on 中 rows first. Verification and stopped Prompts take no slot.
+        Prompts on 中 rows first. Verification, Accuracy and stopped Prompts take no slot.
         """
         cells: Counter[str] = Counter()
         slice_rows = slice_index(self.config)
         for row in self.questions:
-            if str(row.get("status") or "").strip() == "停测":
+            if str(row.get("status") or "").strip() == "停测" or self.intents.get(id(row), row.get("prompt_type")) in ("Verification", "Accuracy"):
                 continue
             slice_row = slice_rows.get(str(row.get("slice_ref") or "").strip()) or {}
             line = str(row.get("product_line") or slice_row.get("product_line") or "").strip() or "—"

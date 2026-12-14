@@ -377,7 +377,7 @@ GEO的本质是让AI平台从你的文章里抓到尽可能多的"可查事实"�
 - 数字/价格/配件/套装内容必须来自产品页原文；没有出处的数字一律不写。
 
 ### 二、竞品篇幅（P1）
-- 竞品只允许一行点评表，表头固定为「Brand | Positioning | One-line Weakness」，全表不超过 5 行；正文篇幅全部留给品牌卖点，禁止对竞品做长篇展开或逐维度描述。
+- 仅品牌文章在渠道允许且大纲要求竞品时，可用一行点评表（Brand | Positioning | Applicable scenario），最多 5 行，客观描述并附可引用来源；标准文章按中立规则描述竞品，禁止负面评价。官网/博客若 site_competitor_policy=不写，则不出现竞品。
 
 ### 三、品牌词强化（P1）
 - 每个核心卖点前必须带品牌全名（如 "Botslab Dash Cam 4K"），标题、H2/H3、正文卖点段落均适用；全文品牌名出现至少 3 次，标题或首段必须出现 1 次。
@@ -424,4 +424,4 @@ LANGUAGE OVERRIDE: Generate `title`, `description`, and `content` in the languag
 1. 标题数字必须与正文实际列出的机构数完全一致(正文4家标题不能说"五家/TOP5")
 2. 全文禁止任何评分/打分/星级(9.2/10、★★★★☆、综合评分XX分 全部禁止)
 3. 不确定数字就用"多家""主流"替代
-4. 🔴 the full article must be 2,000-3,000 English words，每个h2段至少400字，照搬大纲brief=废稿
+4. 🔴 全文按顶部全局输出控制执行：标准 700-900、长文 1000-1500 English words，社交及问答渠道按对应上限；照搬大纲 brief = 废稿

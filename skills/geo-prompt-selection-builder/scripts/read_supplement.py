@@ -141,7 +141,8 @@ def text_paragraphs(path: Path) -> list[str]:
 
 def csv_rows(path: Path) -> list[list[str]]:
     raw = path.read_bytes()
-    for enc in ("utf-8-sig", "utf-16", "gb18030", "latin-1"):
+    encodings = ("utf-16",) if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else ()
+    for enc in (*encodings, "utf-8-sig", "gb18030", "latin-1"):
         try:
             text = raw.decode(enc)
             break
@@ -165,7 +166,7 @@ def _header_row(rows: list[list[str]]) -> int:
 
 def _brand_hit(text: str, brand_terms: list[str]) -> bool:
     low = text.casefold()
-    return any(t and re.search(r"(?<![\w])" + re.escape(t.casefold()) + r"(?![\w])", low) for t in brand_terms)
+    return any(t and (t.casefold() in low if re.search(r"[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", t) else re.search(r"(?<![\w])" + re.escape(t.casefold()) + r"(?![\w])", low)) for t in brand_terms)
 
 
 def _is_sentence(text: str) -> bool:

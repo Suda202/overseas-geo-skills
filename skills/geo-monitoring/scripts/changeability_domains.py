@@ -67,7 +67,7 @@ if str(CORE) not in sys.path:
 from geo_presales_core import citations as brd  # noqa: E402  （沿用 brd 名：_citation_entries 等都在这里）
 from geo_presales_core.crawler import ANSWER_FIELD, answer_validity  # noqa: E402
 from geo_presales_core.runs import (  # noqa: E402,F401  （下游脚本仍按 cd.Resolver 等名字用）
-    REGION_CODE, Matcher, Resolver, competitor_domains, find_runs, load_bank, load_vendor_brands,
+    REGION_CODE, Matcher, Resolver, base_stem, competitor_domains, find_runs, load_bank, load_vendor_brands,
     q_region_code, q_text, run_questions_csv)
 from geo_presales_core.util import normalize_host, normalize_text, registrable_domain  # noqa: E402
 
@@ -149,10 +149,10 @@ def collect(args, questions, official, competitor, community, vendors=None, bran
                                            "same_as": seen_hashes[digest]})
                             continue
                     echo = str(task.get("prompt") or task.get("user_query") or task.get("user_text") or "").strip()
-                    qid, method, code = resolver.resolve(echo, rows.get(path.stem), path.stem, region)
+                    qid, method, code = resolver.resolve(echo, rows.get(base_stem(path.stem)), path.stem, region)
                     if not qid:
                         issues.append({"code": code, "file": str(path),
-                                       "prompt": (echo or (rows.get(path.stem) or {}).get("query") or "")[:100]})
+                                       "prompt": (echo or (rows.get(base_stem(path.stem)) or {}).get("query") or "")[:100]})
                         continue
                     if digest:
                         seen_hashes[digest] = str(path)  # 归上题才登记，免得没归上的原件挡掉能归上的镜像

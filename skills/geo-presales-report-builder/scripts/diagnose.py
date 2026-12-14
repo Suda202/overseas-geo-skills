@@ -313,8 +313,11 @@ def find_breakpoint(r, q, pooled, share, codes, quotes, q_fe, fe_answers, pg, cr
             if orr < P["retr_low"]:
                 strength = "实测" if (official_seen or crawl in ("高", "中")) else "推断：可达性未核"
                 hits.append((3, f"有检索字段的 {rn} 条回答里官网进检索 {pct(pooled['official_retrieved'], rn)}", strength))
-            elif (rate(pooled["official_cited"]) or 0) < orr * 0.5:
-                hits.append((4, f"官网进检索 {pct(pooled['official_retrieved'], rn)}，被引 {pct(pooled['official_cited'], n)}", "实测"))
+            elif (rate(pooled.get("official_cited_obs") or pooled["official_cited"]) or 0) < orr * 0.5:
+                # 被引率和检索率同一分母（有检索字段的回答）；旧读数没有 official_cited_obs 时退回全部回答
+                cited_obs = pooled.get("official_cited_obs")
+                hits.append((4, f"官网进检索 {pct(pooled['official_retrieved'], rn)}，被引 "
+                                f"{pct(cited_obs, rn) if cited_obs else pct(pooled['official_cited'], n)}", "实测"))
         page_gaps = sorted([x for x in pg if x["gap"] == "页面缺口"], key=lambda x: -int(x["gap_score"]))
         if page_gaps:
             hits.append((5, "；".join(f"{x['url']}（被引 {x['answers']} 条，提了 {x['competitors']}）" for x in page_gaps[:3]), "实测"))
@@ -384,6 +387,8 @@ def category_row(r, q, pooled, pg, P):
     """品类错位：答案推的是别的品类。不改题面（题是真实买家问法）；先判本品能不能替代这个品类，
     被引页面里已经有提到本品的，直接按答案缺口做品类替代内容。"""
     n = pooled["n"]
+    if n < P["min_valid"]:  # 门 0 在品类错位之前也要过：回答太少不出「测试」
+        return dict(r, 过门情况="门 0 未过", 决定="观察", 证据=f"有效回答 {n} 条 < {P['min_valid']}")
     top_other = (pooled.get("other_brands") or [{}])[0]
     head = (f"答案推的是别的品类：{top_other.get('name')} {pct(top_other.get('mention'), n)}，同类品牌都不到 "
             f"{P['no_brand']:.0%}")
@@ -490,7 +495,7 @@ def citation_row(r, q, pooled, group, crawl, official_seen, P):
                 缺口=f"{q['question_id']}（{q['prompt_type']}）：官网被引 {pct(ow, n)}，被引最多的非机构来源 {top} {pct(lw, n)}",
                 次要发现=r.get("次要发现", ""),
                 **{"信息怎么变好（候选）": action + f"；对照 {top} 被引页面的结构和事实写", "最接近的现有页面（候选，需人确认）": cands},
-                主指标="官网被引率" if bp == 4 else metric, 最早复测=retest, 负责方="内容团队")
+                主指标="官网被引率" if bp == 4 else metric, 最早复测=retest, 负责方=carrier if bp == 1 else "内容团队")
 
 
 def sku_rows(data, by_q, pg_rows, pg_pages, P):
@@ -509,6 +514,7 @@ def sku_rows(data, by_q, pg_rows, pg_pages, P):
         seen = wilson(sum(sku in a.get("sku_mentions", []) or sku in a.get("sku_cards", []) for a in group), n)
         retr = wilson(sum(sku in a.get("sku_retrieved", []) for a in obs), len(obs))
         cited = wilson(sum(sku in a.get("sku_cited", []) for a in group), n)
+        cited_obs = wilson(sum(sku in a.get("sku_cited", []) for a in obs), len(obs))
         qids = [q["question_id"] for q in qs]
         detail = "；".join(f"{q['question_id']} 品牌 {pct(q['platforms']['合并']['target_mention'])}、SKU "
                            f"{pct(q['platforms']['合并']['sku'][sku]['mention_or_card'])}" for q in qs)
@@ -543,8 +549,8 @@ def sku_rows(data, by_q, pg_rows, pg_pages, P):
                 "品牌在、型号不在：SKU 页标题和正文以品牌加型号为主，只有检索词带品牌时才命中"
             action = "写以需求为标题、正文讲清该 SKU 适配哪些场景的页面，再从 SKU 产品页互链；SKU 页首屏写清它和投屏款等相邻型号的区别"
             metric = "适配题 SKU 页进检索率；SKU 出现率"
-        elif len(obs) >= P["min_retrieval_n"] and (cited[0] or 0) < (retr[0] or 0) * 0.5:
-            bp, ev, why = 4, f"SKU 页进检索 {pct(retr, len(obs))}，被引 {pct(cited, n)}", "SKU 页被检索到但关键事实不好提取"
+        elif len(obs) >= P["min_retrieval_n"] and (cited_obs[0] or 0) < (retr[0] or 0) * 0.5:
+            bp, ev, why = 4, f"SKU 页进检索 {pct(retr, len(obs))}，被引 {pct(cited_obs, len(obs))}", "SKU 页被检索到但关键事实不好提取"
             action, metric = BP_TEXT[4][2], "SKU 页被引率"
         elif pages_wo:
             bp, ev, why = 5, f"被引第三方页面提了品牌、没提 {sku}：" + "；".join(pages_wo[:3]), "第三方评测只收录了品牌的其他型号"

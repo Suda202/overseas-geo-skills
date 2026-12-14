@@ -40,7 +40,8 @@ PLATFORM_CONTRACT = {
         "answer_sources": ["citations"],
     },
     "aimode": {
-        "answer": ["result_md", "result_text"],
+        # 与 core crawler.ANSWER_FIELD 一致：result_md 混有 base64 图片与 HTML 块
+        "answer": ["result_text"],
         "body_citations": ["citations"],
         "retrieval": ["search_result"],
         "answer_sources": ["citations"],

@@ -213,7 +213,7 @@ def _domains(case: dict, report: Report) -> list[str]:
 def _competitors(case: dict, report: Report) -> list[dict]:
     value = case.get(COMPETITOR_KEY)
     if not isinstance(value, list):
-        report.error("missing_field", COMPETITOR_KEY, "竞品必须是 1–3 项的数组")
+        report.error("missing_field" if value is None else "invalid_type", COMPETITOR_KEY, "竞品必须是 1–3 项的数组")
         return []
     if not 1 <= len(value) <= 3:
         report.error("count_out_of_range", COMPETITOR_KEY, f"竞品必须 1–3 个，收到 {len(value)} 个")

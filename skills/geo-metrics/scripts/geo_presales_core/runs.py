@@ -202,7 +202,7 @@ def run_questions_csv(run: Path, issues: list):
         except (UnicodeDecodeError, json.JSONDecodeError):
             continue
         echo = str(task.get("prompt") or task.get("user_query") or task.get("user_text") or "").strip()
-        row = rows.get(path.stem)
+        row = rows.get(base_stem(path.stem))
         if not echo:
             continue
         if row and normalize_text(row["query"]) == normalize_text(echo):
@@ -213,6 +213,11 @@ def run_questions_csv(run: Path, issues: list):
     issues.append({"code": "QUESTIONS_CSV_SHA_MISMATCH_VERIFIED" if ok else "QUESTIONS_CSV_SHA_MISMATCH",
                    "run": str(run), "questions_file": str(found), "echo_agree": agree, "echo_disagree": disagree})
     return (rows if ok else {}), found
+
+
+def base_stem(stem: str) -> str:
+    """采集文件名去掉第几次的后缀：0001-r02 → 0001。题库 CSV 按行号 0001 索引，多轮采集文件要先去后缀再查。"""
+    return re.sub(r"-r\d+$", "", stem, flags=re.I)
 
 
 class Resolver:
@@ -252,7 +257,7 @@ class Resolver:
             qid, code = self.by_query(row["query"], region)
             return (qid, "csv_query", None) if qid else (None, None, code)
         # 多轮采集的文件名是 0001-r02.json：去掉 -rNN 再对题号（AIO 不回传题面，Ulike 2026-12-10 全部归不上）
-        for key in (stem, re.sub(r"-r\d+$", "", stem, flags=re.I)):
+        for key in (stem, base_stem(stem)):
             if key in self.by_id and self.region_ok(self.by_id[key], region):
                 return key, "filename", None
         return None, None, "NO_PROMPT_NO_CSV"

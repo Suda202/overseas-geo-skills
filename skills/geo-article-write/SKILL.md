@@ -3,7 +3,7 @@ name: geo-article-write
 description: 海外 GEO 生文流水线第三阶段（写作）。根据 geo-article-plan 的大纲批量生成面向海外 AI 平台的英文文章（标准版/无营销知识库版/品牌版），输出完整 JSON，供 geo-article-polish 质检。当需要按已有大纲把 GEO 文章写成英文 HTML 正文时使用。
 metadata:
   author: Overseas GEO Project
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # GEO 写作（geo-article-write）

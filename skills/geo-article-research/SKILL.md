@@ -3,7 +3,7 @@ name: geo-article-research
 description: 海外 GEO 生文流水线第一阶段（调研）。输入词包、企业/产品资料与知识库，输出关键词意图分类、GEO 画像与已验证竞品清单，供 geo-article-plan 规划文章。当用户要求面向海外 AI 平台（GEO）批量生成文章、先做关键词分类/用户画像/竞品调研时使用。
 metadata:
   author: Overseas GEO Project
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # GEO 调研（geo-article-research）
@@ -91,11 +91,11 @@ metadata:
 2. 联网搜索：用内置 WebSearch 逐条核实候选与证据 URL（原工作流调 360 API，规则不变）→ [references/04-competitor-search.md](references/04-competitor-search.md)。
 3. 双路合并与去重：离线候选 + 联网结果按名称归一化合并，信息完整度择优，排序优先级 = 客户白名单 > 双路命中 > 仅联网 > 仅离线 → [references/06-competitor-dedupe.md](references/06-competitor-dedupe.md)。
 4. 单候选逐个联网校验，确认机构真实存在 → [references/05-competitor-verify.md](references/05-competitor-verify.md)。
-5. 竞品详情：按维度问卷逐一回忆每个竞品真实信息，供下游生文引用 → [references/07-competitor-details.md](references/07-competitor-details.md)。
+5. 竞品详情：按维度问卷依据可引用来源填写每个竞品真实信息，无来源不写，供下游生文引用 → [references/07-competitor-details.md](references/07-competitor-details.md)。
 
 ## 硬性约束
 - 输出语言：以任务字段 article_language 为准（缺省英文）的硬性要求（Output Language Override），交付给下游的正文相关材料必须为该语言的自然表达；分析类中间产物按各提示词原文要求执行。
-- 防幻觉：所有数据点必须可溯源（知识库/搜索/客户输入），标注置信度；搜索结果优先于训练记忆。
+- 防幻觉：所有数据点必须可溯源（知识库/搜索/客户输入），标注置信度；训练记忆只用于提出待核实线索，不得作为事实来源。
 - 知识库不足的联网补充：只许核实与补齐企业/产品的公开事实，禁止用搜索结果改写知识库已有数据；与知识库冲突时一律以知识库为准，无法裁决的标「待核验」。
 - 联网搜索最小词数：每次调用 web_search 时 search_query 必须由至少 3 个实质词构成（如「品牌名 + 业务/品类 + 地区/行业」），禁止 1-2 词极短查询；查询过短易搜到无关信息，宁可多带定位词再搜。
 - 联网通道（本项目实测，覆盖本文件与 references/ 下所有「内置 WebSearch / web_search」表述）：内置 WebSearch/WebFetch 经当前网关必报 400（错误码 10137），不要反复重试。按序改用 `shared/scripts/net.py`：① 取网页 `net.py fetch <url> [<url> ...]`（多个 URL 一次传、并发取；直连被拦时脚本自动走 Scrapeless 付费代理，再退 Wayback，被拦页面不要再试 `render`）；② `fetch` 提示「可能是 JS 渲染页」时才用 `net.py render`（无头 Chrome，免费）；③ 搜索 `net.py search`（Scrapeless 付费，控制批量）；④ 只有登录态内容才走 `web-access` CDP。前三级都不通且不需要登录态时停下回报，不转 CDP。顺序按耗时和成功率排，不按免费付费排（2026-11-09 实测见选词 skill CHANGELOG 2.60.1）。references 里保留的原提示词（如「只信 web_search_records 返回内容」）判据不变，只是执行工具换成上述通道。

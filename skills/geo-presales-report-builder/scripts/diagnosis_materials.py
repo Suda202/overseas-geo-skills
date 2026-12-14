@@ -37,7 +37,14 @@ import csv
 import json
 import re
 from collections import Counter, defaultdict
+import os
+import sys
 from pathlib import Path
+
+_SKILLS = Path(os.environ.get("GEO_PRESALES_SKILLS_ROOT", str(Path(__file__).resolve().parents[2])))
+if str(_SKILLS / "geo-metrics" / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SKILLS / "geo-metrics" / "scripts"))
+from geo_presales_core.crawler import ANSWER_FIELD  # noqa: E402  平台正文字段的唯一登记
 
 STOPWORDS = {
     "the", "a", "for", "of", "to", "and", "or", "in", "with", "which", "what", "is", "are",
@@ -385,9 +392,11 @@ def main(argv=None) -> int:
                 added_recommend.update(added)
             else:
                 added_other.update(added)
-            for name, res in brand_res:
-                if any(r.search(query) for r in res):
-                    brand_counter[name] += 1
+            # 只数发现、替代题的检索词：点名题的检索词本来就带题面里的品牌，数进来会虚高
+            if recommend:
+                for name, res in brand_res:
+                    if any(r.search(query) for r in res):
+                        brand_counter[name] += 1
             matched_old = next((n for n, r in old_res if r.search(query)), None)
             if matched_old:
                 old_hits.append({
@@ -398,7 +407,8 @@ def main(argv=None) -> int:
                 })
 
         if file_path:
-            body = ((raw.get("task_result") or {}).get("result_text") or "")
+            # 正文字段按平台登记表取：AIO 在 content，只读 result_text 会丢 AIO 原话
+            body = ((raw.get("task_result") or {}).get(ANSWER_FIELD.get(row.get("platform") or "", "result_text")) or "")
             for sentence in sentences_with_target(body, target):
                 key = sentence.lower()
                 if key in seen_sentences:

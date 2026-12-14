@@ -69,13 +69,14 @@ def build_brands(config: dict, lexicon_path: Path | None):
     """[{name, aliases}]，按归一化名字合并别名。"""
     merged: dict[str, dict] = {}
 
-    def add(name, aliases=()):
+    def add(name, aliases=(), include_name=True):
         name = str(name or "").strip()
         if not name:
             return
         key = normalize_text(name)
         slot = merged.setdefault(key, {"name": name, "aliases": set()})
-        slot["aliases"].update(a for a in [name, *(str(x).strip() for x in aliases)] if a)
+        slot["aliases"].update(a for a in [*([name] if include_name else []),
+                                           *(str(x).strip() for x in aliases)] if a)
 
     add(config.get("brand_name"), as_list(config.get("aliases")))
     pools = [config.get("competitors") or []]
@@ -94,7 +95,8 @@ def build_brands(config: dict, lexicon_path: Path | None):
         if status != "loaded":
             raise SystemExit(f"词表读不了（{status}）：{lexicon_path}")
         for entry in entries:
-            add(entry["name"], entry["aliases"])
+            # 词表条目的 aliases 已按 core 口径补过品牌名；exclude_canonical_alias 的不补
+            add(entry["name"], entry["aliases"], include_name=False)
     case_sensitive = core_util.read_case_sensitive_aliases(lexicon_path)
     brands = [{"object_id": f"b{i}", "name": v["name"], "aliases": sorted(v["aliases"]),
                "case_sensitive_aliases": core_util.case_sensitive_for(v["aliases"], case_sensitive)}
@@ -138,7 +140,7 @@ def collect(collect_dirs, questions, brands, types):
                     task = payload.get("task_result") or {}
                     raw = str(task.get(ANSWER_FIELD[platform]) or "")
                     echo = str(task.get("prompt") or task.get("user_query") or task.get("user_text") or "").strip()
-                    qid, _method, code = resolver.resolve(echo, rows.get(path.stem), path.stem, rdir.name)
+                    qid, _method, code = resolver.resolve(echo, rows.get(cd.base_stem(path.stem)), path.stem, rdir.name)
                     if not qid:
                         issues.append({"code": code, "file": str(path)})
                         continue

@@ -3,7 +3,7 @@ name: geo-article-plan
 description: 海外 GEO 生文流水线第二阶段（规划）。基于 geo-article-research 的画像与竞品，构建文章计划（结构 DNA/标题候选/表达变体）并生成逐篇大纲（标准版/品牌版），供 geo-article-write 写作。当需要为海外 AI 平台文章批量规划结构、标题、字数档位与大纲时使用。
 metadata:
   author: Overseas GEO Project
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # GEO 规划（geo-article-plan）

@@ -1590,9 +1590,9 @@ def build_meta(case, rows, config, topics, regions, lexicon_status, collect_dir,
                     "gemini / perplexity 已逐条比对 query，无错位。",
         },
         "methodology": {
-            "visibility_scope": "正式可见度只用 Discovery 意图（diagnostic_intent=discovery）",
-            "share_of_voice_denominator": "有效 Discovery 回答中各纳入对象提及次数之和",
-            "citation_scope": "diagnostic_intent=discovery 的全量引用记录",
+            "visibility_scope": "所选切片中全部意图类型的有效回答",
+            "share_of_voice_denominator": "有效回答中各纳入对象提及次数之和",
+            "citation_scope": "所选切片中全部有效回答的引用记录",
             "region_dimension": "按 (region, platform, topic) 切片分别计算；全平台/全主题切片为池化口径",
             "configured_competitors": "以客户确认版 Case 为准："
                                       + " / ".join(o["canonical_name"] for o in config["objects"]
@@ -2459,7 +2459,7 @@ def build_details(collect_dir: Path, config: dict, regions: list[str], bank: dic
                     # Gemini related_queries、Grok follow_up_suggestions 是推荐用户下一步问的问题，分开放
                     "fanout": fanout,
                     "related": related,
-                    # 品牌高亮只覆盖目标 + 配置竞品 + 提及率最高开放品牌这 5 个核心品牌；
+                    # 品牌高亮只覆盖目标 + 配置竞品 + 部分开放品牌；
                     # 品牌识别（上方 brands）用全集，但正文高亮全量会让泛词（Sans/PUR/Vort）
                     # 误伤成斑点，干扰阅读。
                     "answer_html": markdown_to_html(

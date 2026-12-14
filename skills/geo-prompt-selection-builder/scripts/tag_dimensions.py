@@ -29,7 +29,7 @@ def _items(value):
 
 
 # 不导出上传 CSV 的类型（export_upload_csv.py 的 INTENT 没有它们），不算进标签门槛（3.14.3）
-NOT_UPLOADED = {"Information", "Trust", "Transactional", "Support"}
+NOT_UPLOADED = {"Information", "Trust", "Transactional", "Support", "Verification", "Accuracy"}
 
 
 def counted(q):

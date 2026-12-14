@@ -108,13 +108,19 @@ def search_text(q, gl="sg", hl="en"):
         k = key(); hdr = vendor({"x-api-token": k, "Content-Type": "application/json"})
         s, b, _ = http(API + "/api/v1/scraper/request", {"actor": "scraper.google.search",
                        "input": {"q": q, "gl": gl, "hl": hl, "google_domain": "google.com"}}, hdr)
-        data = json.loads(b or b"{}")
+        try:
+            data = json.loads(b or b"{}")
+        except ValueError:
+            data = {}
         tid = data.get("taskId") or data.get("task_id")
         end = time.time() + 90
         while tid and not data.get("organic_results") and time.time() < end:
             time.sleep(3)
             s, b, _ = http(API + "/api/v1/scraper/result/" + tid, None, hdr)
-            data = json.loads(b or b"{}")
+            try:
+                data = json.loads(b or b"{}")
+            except ValueError:
+                data = {}
         if cacheable(data):
             f.write_text(json.dumps(data, ensure_ascii=False))
     cites = {}
@@ -551,6 +557,8 @@ def opt(name, default):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 3 or (sys.argv[1] in ("search", "reddit", "pantip", "render") and sys.argv[2].startswith("--")):
+        sys.exit("用法：net.py <命令> <查询词或网址> [选项]")
     cmd, arg = sys.argv[1], sys.argv[2]
     if cmd == "search":
         search(arg, opt("--gl", "sg"), opt("--hl", "en"))

@@ -431,7 +431,7 @@ def load_lexicon(path: str):
     entries, _uncertain, _status = core_load_lexicon(path)
     alias_map = {}
     for brand in entries:
-        for alias in [brand["name"], *brand["aliases"]]:
+        for alias in brand["aliases"]:
             if alias:
                 alias_map[alias.lower()] = brand["name"]
     with open(path, encoding="utf-8") as fh:

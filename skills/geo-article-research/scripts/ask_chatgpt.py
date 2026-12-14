@@ -25,13 +25,14 @@ import urllib.request
 
 SYSTEM_PROMPT = (
     "你是面向海外用户的内容研究助手。请直接、完整地回答用户的问题，"
-    "先给结论再给理由；回答中如引用外部资料，请注明资料来源与链接。"
+    "先给结论再给理由；没有核实来源时不要编造资料或链接。"
     "回答语言与用户问题保持一致。"
 )
 
 
 def build_url(base):
-    return base.rstrip("/") + "/chat/completions"
+    base = base.rstrip("/")
+    return base if base.endswith("/chat/completions") else base + "/chat/completions"
 
 
 def ask_once(api_key, base, model, question, timeout):
@@ -93,9 +94,9 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
         return 1
 
-    base = os.environ.get("CHATGPT_API_BASE", "https://api.openai.com/v1").strip()
-    model = os.environ.get("CHATGPT_MODEL", "gpt-4o-mini").strip()
-    timeout = float(os.environ.get("CHATGPT_TIMEOUT", "120").strip())
+    base = (os.environ.get("CHATGPT_API_BASE") or "https://api.openai.com/v1").strip()
+    model = (os.environ.get("CHATGPT_MODEL") or "gpt-4o-mini").strip()
+    timeout = float((os.environ.get("CHATGPT_TIMEOUT") or "120").strip())
 
     results = []
     for question in questions:
