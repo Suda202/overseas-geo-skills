@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """按主题汇总高引用页与 AI 推荐理由，作为生文 Content Brief 的素材。
 
-只读 geo-gap-diagnosis 已有产物，不重新采集、不重新抓取：
+只读缺口诊断（geo-presales-report-builder）已有产物，不重新采集、不重新抓取：
   <diag>/readings/answers.jsonl、readings.json   每条回答的引用 URL、点名品牌
   <diag>/labels/labels.json                       每条回答 × 品牌的推荐标注与原句（可缺）
   <diag>/pagegap/page_gap.json、pages/<sha1>.txt  被引页抓取结果与正文（可缺）

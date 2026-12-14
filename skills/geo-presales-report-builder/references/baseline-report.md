@@ -22,7 +22,7 @@
 
    把 N 轮合成 `out_dir/collect`（地区层是真实市场，文件 `NNNN-rKK.json`，补上题面），写 `questions.csv`（题库的真实意图类型）、`case.json`、`lexicon.json`，然后调 `run_pipeline.py` 跑到下一个暂停点。不带 `--run` 只生成输入并打印命令。
    **基线报告默认出核心洞察、可见度、引用、情感和问题明细**（情感 2026-12-11 起必出，Suda；确实不出在 config 写 `allow_missing_sentiment: "<理由>"`）。购物商品卡、竞争与优化难度、诊断与行动三块默认不出：难度和诊断是「先优化什么」的判断，归缺口诊断服务。要出时在 config 的 `extra_modules` 里写 `"shopping"`、`"difficulty"`、`"diagnosis"`：
-   - `difficulty`：同一步调 geo-gap-diagnosis 的 `layer_readings.py` + `difficulty.py`，结果在 `out_dir/difficulty/`，用 `--difficulty` 接进报告（说法规则见 render-spec.md 同名一节）；config 写了 `changeability` 才判「只改官网能不能改变」。
+   - `difficulty`：同一步调本 skill 的 `layer_readings.py` + `difficulty.py`，结果在 `out_dir/difficulty/`，用 `--difficulty` 接进报告（说法规则见 render-spec.md 同名一节）；config 写了 `changeability` 才判「只改官网能不能改变」。
    - `sentiment`：把展示品牌传给 `--brands`，流水线进情感暂停点。
    - `diagnosis`：还要 config 写 `diagnosis`（diagnosis.json 路径）。
 3. **后面全按售前流水线**：采集校验 → 词表查漏 → 数据生成（`--source-limit 0`，引用榜单全量）→（开了情感才有：情感 Claim 与两趟聚类）→ 译文 → 独立校验 → 引擎对账 → 渲染。每个暂停点的要求见 SKILL.md 执行流程；补齐后重跑同一条 `prepare_baseline.py --run`。输出文件名是 `<out_name>-正式基线报告.html`。
@@ -63,4 +63,4 @@
 ## 已知限制
 
 - ChatGPT 子查询形态随 `task_result.model` 变化：`gpt-6`（2026-10-29 起）只有一条关键词堆叠式宽查询、不带 `site:`，两代读数不可比。
-- 只改官网的障碍读数不单独出现在这份报告里，只作优化难度的输入，读法在 `geo-monitoring/references/changeability-and-order.md`，判法归 `geo-gap-diagnosis`。「可改变性」这个名字和优化顺序 2026-11-30 已停用。
+- 只改官网的障碍读数不单独出现在这份报告里，只作优化难度的输入，读法在 `geo-monitoring/references/changeability-and-order.md`，判法见 [diagnosis-rules.md](diagnosis-rules.md) 第 8 节。「可改变性」这个名字和优化顺序 2026-11-30 已停用。

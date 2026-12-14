@@ -1,14 +1,13 @@
 # 海外 GEO Skills
 
-9 个 Skill 加一个共享目录 `shared/`，每项能力只由一个 Skill 负责。前 5 个跑诊断报告链路，后 4 个跑签约后的生文链路。`.agents/skills/` 是内部真源，本仓库是发布副本；改动从真源推向仓库。
+8 个 Skill 加一个共享目录 `shared/`，每项能力只由一个 Skill 负责。前 4 个跑诊断报告链路，后 4 个跑签约后的生文链路。`.agents/skills/` 是内部真源，本仓库是发布副本；改动从真源推向仓库。
 
 | Skill | 一句话 |
 | --- | --- |
 | `geo-prompt-selection-builder` | 选词：品牌资料 → 矩阵 → 主题 → 题库 → 上传 CSV / 对客确认表 |
 | `geo-monitoring` | 采集与采集检查：全库唯一的采集程序，跑试跑、基线、日常监测 |
 | `geo-metrics` | 所有统计口径与唯一实现：品牌识别、提及、引用、商品卡、情感 |
-| `geo-presales-report-builder` | 售前全链路编排（Case → 生词 → 采集 → 报告）、报告数据层与 HTML 渲染 |
-| `geo-gap-diagnosis` | 缺口诊断；售前报告的「诊断与行动」也由它写 |
+| `geo-presales-report-builder` | 售前全链路编排（Case → 生词 → 采集 → 报告）、报告数据层与 HTML 渲染、缺口诊断与「诊断与行动」 |
 | `geo-article-research` | 生文调研：关键词意图、GEO 画像、竞品核实、高引用页拆解 |
 | `geo-article-plan` | 生文规划：Content Brief、结构 DNA、标题候选、逐篇大纲 |
 | `geo-article-write` | 生文写作：按大纲写英文正文，标准版 / 品牌版 / 无营销知识库版 |
@@ -22,7 +21,7 @@
 | --- | --- | --- | --- |
 | 1 生词 | 调研 → 约束条件 → 矩阵 → 主题 → 写题 → 校验导出 | `geo-prompt-selection-builder` | `bank.json` + 每市场一份 5 列上传 CSV |
 | 2 采集 | 每题每平台 3 次，采完做完整性检查 | `geo-monitoring` | 采集目录 + 缺陷清单 |
-| 3 生成 HTML 报告 | 指标与报告数据 → 情感 → 诊断与行动 → 渲染 → 验证 | `geo-presales-report-builder` 编排、组装与渲染：`geo-metrics` 口径、`geo-gap-diagnosis` 写诊断 | 单文件 HTML |
+| 3 生成 HTML 报告 | 指标与报告数据 → 情感 → 诊断与行动 → 渲染 → 验证 | `geo-presales-report-builder` 编排、组装、诊断与渲染；口径来自 `geo-metrics` | 单文件 HTML |
 
 第三阶段内部的顺序是固定的：指标与报告数据 → 情感（必做）→ 诊断与行动（必做）→ 渲染 → 独立复算与前端对账。
 
@@ -60,7 +59,7 @@ python3 scripts/run_pipeline.py \
 | 3 写作 | 按大纲写英文正文；标准版、品牌版、无营销知识库版分开 | `geo-article-write` | 文章 JSON |
 | 4 质检 | 合并、违禁词清洗、链接可用性校验与替换、社交帖形态兜底、机械质检 | `geo-article-polish` | 可发布稿 + 质检报告 |
 
-- 有 `geo-gap-diagnosis` 产物时，调研按主题拆高引用页、AI 推荐原句和本品事实错误；没有采集数据时退回 SERP 拆解，不当成「照着前 10 写」。拆解命令：
+- 有缺口诊断产物时，调研按主题拆高引用页、AI 推荐原句和本品事实错误；没有采集数据时退回 SERP 拆解，不当成「照着前 10 写」。拆解命令：
 
 ```bash
 python3 skills/geo-article-research/scripts/topic_citation_brief.py --diag <诊断目录> --out <诊断目录>/topic-brief
@@ -84,10 +83,9 @@ python3 skills/geo-article-polish/evals/e2e_mechanical_check.py   # 10 条用例
 | Skill | 负责 | 交给谁 |
 | --- | --- | --- |
 | `geo-prompt-selection-builder` | 业务范围、调研、约束条件、目标客户与场景、矩阵、主题、写题、校验导出、试跑后回写 | 采集与报告（`geo-monitoring`、`geo-presales-report-builder`） |
-| `geo-monitoring` | 采集与采集检查；试跑、正式基线、日常采集与基线 HTML | 指标口径（`geo-metrics`）、诊断（`geo-gap-diagnosis`） |
+| `geo-monitoring` | 采集与采集检查；试跑、正式基线、日常采集与基线 HTML | 指标口径（`geo-metrics`）、诊断（`geo-presales-report-builder`） |
 | `geo-metrics` | 品牌识别、正文清洗、引用抽取、引用来源分类、全部指标与样本范围 | 组装与渲染（report-builder）、结论撰写（诊断） |
-| `geo-presales-report-builder` | 售前全链路编排与暂停点分派、数据层、情感与诊断接入、HTML 渲染、校验与对账 | 指标公式、采集、诊断内容 |
-| `geo-gap-diagnosis` | 售前「诊断与行动」素材与写法；售后缺口诊断与优化机会表 | 采集、指标口径、写内容本身 |
+| `geo-presales-report-builder` | 售前全链路编排与暂停点分派、数据层、情感接入、缺口诊断（售前「诊断与行动」素材与写法、售后优化机会表、竞争/优化难度）、HTML 渲染、校验与对账 | 指标公式、采集、写内容本身 |
 | `geo-article-research` | 关键词意图、GEO 画像、竞品核实、高引用页与推荐理由拆解 | 规划（`geo-article-plan`） |
 | `geo-article-plan` | Content Brief、结构、标题候选、逐篇大纲 | 写作（`geo-article-write`） |
 | `geo-article-write` | 按大纲写英文正文（标准版 / 品牌版 / 无营销知识库版） | 质检（`geo-article-polish`） |
@@ -109,7 +107,7 @@ python3 scripts/audit_crawl_integrity.py --collect-dir <采集目录> --target <
 
 - 签约后节奏：试跑每题每平台 3 次；正式基线每 query × 平台 × 国家 × 语言 7 次；日常发现题每天 1 次、其他类型每月 1 次。
 - 基线 HTML 复用售前数据层与渲染层，口径同一套；默认不出商品卡、情感、难度、诊断，要出在 config 的 `extra_modules` 写明。
-- 诊断两种用法：售前按 `skills/geo-gap-diagnosis/references/diagnosis-writing.md` 写 `diagnosis.json`；售后读基线出优化机会诊断表。
+- 诊断两种用法：售前按 `skills/geo-presales-report-builder/references/diagnosis-writing.md` 写 `diagnosis.json`；售后读基线出优化机会诊断表。
 
 ## 统计口径
 
@@ -130,7 +128,8 @@ python3 -m pytest -q skills/geo-metrics/tests
 python3 -m pytest -q skills/geo-presales-report-builder/tests
 python3 -m unittest discover -s skills/geo-prompt-selection-builder/scripts -p 'test_*.py'
 python3 -m unittest discover -s skills/shared/scripts -p 'test_*.py'
-python3 skills/geo-gap-diagnosis/evals/e2e_gap_diagnosis.py
+python3 skills/geo-presales-report-builder/evals/e2e_gap_diagnosis.py
+python3 skills/geo-presales-report-builder/evals/e2e_diagnosis_materials.py
 python3 skills/geo-article-polish/evals/e2e_mechanical_check.py
 ```
 

@@ -1,6 +1,6 @@
 # 只改官网的障碍读数（优化难度的输入）
 
-2026-11-30 起不再单独叫「可改变性」、不出高 / 中 / 低：这份读数只给原因，档位只叫「优化难度」，由 `geo-gap-diagnosis/scripts/difficulty.py` 判（障碍 → 高，其余 → 低，规则在它的 diagnosis-rules.md 第 8 节）。脚本 `scripts/changeability_domains.py` 沿用旧名，因为缺口诊断的几个脚本 import 它的共用代码；输出列 `barrier`（障碍 / 无障碍 / 未判 / 不适用 / 无数据）和 `step`（原因）。
+2026-11-30 起不再单独叫「可改变性」、不出高 / 中 / 低：这份读数只给原因，档位只叫「优化难度」，由 `geo-presales-report-builder/scripts/difficulty.py` 判（障碍 → 高，其余 → 低，规则在它的 diagnosis-rules.md 第 8 节）。脚本 `scripts/changeability_domains.py` 沿用旧名，因为缺口诊断的几个脚本 import 它的共用代码；输出列 `barrier`（障碍 / 无障碍 / 未判 / 不适用 / 无数据）和 `step`（原因）。
 
 ## 判法（只考虑改官网，不考虑第三方发文，Suda 2026-11-13 / 2026-11-30）
 
@@ -24,4 +24,4 @@
 
 ## 优化顺序（2026-11-30 删除）
 
-原来按「部分出现仍落后 → 竞品领先 → 无品牌点名 → 已打平」五种格局排先做哪道题（Suda 2026-10-23）。这些格局只是把本品提及率、领先差距和可改变性换了个说法重说一遍，基线 HTML 和客户 Base 都不展示，2026-11-30 删除。先做哪道题现在看 `geo-gap-diagnosis` 的优化难度（diagnosis-rules.md 第 8 节）和诊断里的决定；删前存了快照。
+原来按「部分出现仍落后 → 竞品领先 → 无品牌点名 → 已打平」五种格局排先做哪道题（Suda 2026-10-23）。这些格局只是把本品提及率、领先差距和可改变性换了个说法重说一遍，基线 HTML 和客户 Base 都不展示，2026-11-30 删除。先做哪道题现在看 `geo-presales-report-builder` 缺口诊断的优化难度（diagnosis-rules.md 第 8 节）和诊断里的决定；删前存了快照。

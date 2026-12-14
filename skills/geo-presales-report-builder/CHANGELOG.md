@@ -2,6 +2,12 @@
 
 2026-12-10 以前的条目是从 SKILL 正文里拆出来的决策记录，不是逐版发布记录。SKILL.md 只写现行规则；某条规则是谁在哪天定的、取代了什么，查这里。
 
+## 2026-12-14 并入 geo-gap-diagnosis（3.0.0，Suda）
+
+- 现行规则：缺口诊断（七层读数、推荐状态与品牌事实错误标注、页面缺口、优化机会表、竞争难度与优化难度、报告「诊断与行动」材料与核对）归本 skill。入口 `references/gap-diagnosis.md`；脚本并进 `scripts/`；自检并进 `evals/`（`e2e_gap_diagnosis.py`、`e2e_diagnosis_materials.py`）。两份 reference 改了名，避免重名：`output-contract.md`→`diagnosis-output-contract.md`，`gap-cause-action-table.md`→`diagnosis-gap-cause-action-table.md`。不出报告、只要售后优化机会表时也从本 skill 进。
+- 取代：`geo-gap-diagnosis` 1.14.0。诊断本身是报告的一部分，`run_pipeline.py`、`prepare_baseline.py` 原本就跨目录调用它的脚本。原 skill 目录与软链已删，删前留了快照。
+- 外部引用：geo-monitoring（优化难度、断点表指针）、geo-prompt-selection-builder（验证题归属）、geo-article-research（读诊断产物）、geo-metrics（调用方清单）都已改指本 skill。
+
 ## 2026-12-11 并入 geo-presales-pipeline（2.29.0，Suda）
 
 - 现行规则：售前全链路编排（从哪一段进、采集参数、暂停点指挥表、完成标准）写在 `references/presales-flow.md`，SKILL.md description 加了全流程触发词。原 skill 目录与软链已删，删前留了快照。

@@ -284,7 +284,7 @@ def check_shopping_insight(report: dict, diagnosis: dict) -> None:
         return
     if not ((diagnosis.get("module_insights") or {}).get("shopping")):
         print("警告：报告会出「购物商品卡」模块，但 diagnosis.json 的 module_insights 没有 shopping 卡；"
-              "按 geo-gap-diagnosis diagnosis-writing.md「诊断卡」补写，素材见 materials.md「商品卡」一节")
+              "按 references/diagnosis-writing.md「诊断卡」补写，素材见 materials.md「商品卡」一节")
 
 
 def main() -> int:

@@ -615,7 +615,7 @@ def render_md(rows, meta, P, crawl, labels, pg_pages, args):
     c = Counter(r["决定"] for r in rows)
     lines = [f"# {meta['target']} 优化机会诊断（自动初稿）", "",
              "本文件由 `diagnose.py` 生成，是分析师的初稿：每条「测试」的原因假设、候选页面都要按 "
-             "gap-cause-action-table.md 的三项核对（回答原文、被引来源、官网与产品事实）确认后再交内容团队。", "",
+             "diagnosis-gap-cause-action-table.md 的三项核对（回答原文、被引来源、官网与产品事实）确认后再交内容团队。", "",
              "## 数据与口径", "",
              f"- 有效回答 {meta['answers']} 条，平台 {meta['platforms']}；采集目录 {len(meta['runs'])} 个。",
              f"- 强制联网的平台：{'、'.join(meta['forced_search']) or '无'}（这些平台联网层不可观察）。",

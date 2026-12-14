@@ -4,7 +4,7 @@
 
 ## 先准备素材
 
-1. 读数：`scripts/layer_readings.py`（同 SKILL.md 第 1 步）。
+1. 读数：`scripts/layer_readings.py`（同 [gap-diagnosis.md](gap-diagnosis.md) 第 1 步）。
 2. 页面缺口：`scripts/page_gap.py`，抓 AI 引用的第三方页面，判哪些页有竞品、没有本品。
 3. 官网：`scripts/facts_draft.py crawl` 抓官网，用来核对 AI 说法和官网原文。
 4. 只改官网的障碍：geo-monitoring `scripts/changeability_domains.py`，逐题给出有没有障碍（品类错位、硬规格劣势、第三方主导）和竞品参照页；档位叫优化难度，用 `scripts/difficulty.py` 出。

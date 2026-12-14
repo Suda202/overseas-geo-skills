@@ -214,12 +214,12 @@ def pipeline_cmd(cfg: dict, platforms: list) -> list:
 
 
 def run_difficulty(cfg: dict) -> None:
-    """竞争难度与优化难度：调 geo-gap-diagnosis 的 layer_readings.py → difficulty.py（判法归它），
+    """竞争难度与优化难度：调同目录的 layer_readings.py → difficulty.py（判法见 references/diagnosis-rules.md 第 8 节），
     结果在 out_dir/difficulty/，run_pipeline 用 --difficulty 接进报告。extra_modules 里没有 difficulty 时不出。"""
     if "difficulty" not in cfg["extra_modules"]:
         print("○ 基线报告默认不出购物商品卡、情感、竞争与优化难度、诊断与行动；要出写进 config.extra_modules")
         return
-    gap = SKILLS / "geo-gap-diagnosis" / "scripts"
+    gap = HERE  # 原 geo-gap-diagnosis/scripts，2026-12-14 并入本 skill
     out = cfg["out_dir"] / "difficulty"
     readings = out / "readings"
     cmd = [sys.executable, "-I", gap / "layer_readings.py", "--bank", cfg["out_dir"] / "questions-readings.csv",

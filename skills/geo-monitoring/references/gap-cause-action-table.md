@@ -1,9 +1,9 @@
 # 缺口—原因—动作表（已迁移）
 
-**2026-11-16 起，缺口诊断、原因判断、动作和「相对竞品怎么判」都归 `geo-gap-diagnosis`：**
+**2026-11-16 起，缺口诊断、原因判断、动作和「相对竞品怎么判」都归 `geo-presales-report-builder` 的缺口诊断（2026-12-14 并入原 geo-gap-diagnosis）：**
 
-- 判定规则（七层读数、三道门、第一断点、决定、度量契约）：`../../geo-gap-diagnosis/references/diagnosis-rules.md`
-- 断点—原因—动作表、相对竞品怎么判、定动作的通用规则：`../../geo-gap-diagnosis/references/gap-cause-action-table.md`
+- 判定规则（七层读数、三道门、第一断点、决定、度量契约）：`../../geo-presales-report-builder/references/diagnosis-rules.md`
+- 断点—原因—动作表、相对竞品怎么判、定动作的通用规则：`../../geo-presales-report-builder/references/diagnosis-gap-cause-action-table.md`
 - 零提及查因（先查可爬性和引用页，不专门出点名题）：同上表断点 1、3、5
 
 迁移前的全文留在项目内部，不随 skill 发布。
@@ -57,7 +57,7 @@ Singapore 2026 condo prices under S$1 million 2 bedroom property listings websit
 
 **采样要求**：单次单条不构成规律。按「同一题 7 次运行 × 多道同组题」重复出现才算，且两代数据的读数不可直接对比。
 
-**四种用法**，结果用作 `geo-gap-diagnosis` 断点—原因—动作表里的证据：
+**四种用法**，结果用作缺口诊断（`geo-presales-report-builder`）断点—原因—动作表里的证据：
 
 1. **补齐主题覆盖**：AI 围绕核心问题还会查哪些子主题，站内哪些还没回答 → 断点 3「官网没进检索层」的原因证据（站内没有回答这个需求的页面）。
 2. **发现内容缺口**：对照子查询、引用来源和已有页面，找出值得新增的实体、场景、比较关系和用户问题。**品牌官网在检索层的缺席**是「检索时根本没想起这个站」的硬证据，比「引用次数少」更直接 → 断点 3。判据取 `search_result` 的域名榜里有没有品牌站（`gpt-5-6` 及更早也可直接读 `site:` 是否指向品牌官网）。

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """试跑答案 → 每道题「只改官网有没有障碍」的引用读数（优化难度的输入）。
 
-2026-11-30 起本脚本不出高/中/低档：档位只叫「优化难度」，由 geo-gap-diagnosis 的 difficulty.py 出
+2026-11-30 起本脚本不出高/中/低档：档位只叫「优化难度」，由 geo-presales-report-builder 的 difficulty.py 出
 （障碍 → 高，其余 → 低，规则在它的 diagnosis-rules.md 第 8 节）。这里只给每题的原因和读数：
 ``barrier`` = 障碍（品类错位、硬规格劣势、第三方主导）/ 无障碍（官网差距、官网常被引）/ 未判（引用样本不足）/
 不适用（点名本品）/ 无数据。脚本名沿用旧名，因为 layer_readings、page_gap、label_batches 都 import 它的共用代码。
@@ -433,7 +433,7 @@ def main(argv=None) -> int:
         print(f"{r['question_id']:<16}{r['answers_valid']:>4}{r['answers_cited']:>4}  {r['barrier'] or '—':<6}"
               f"{r['step']}：{r['reason']}（{r['stage']}）")
     print(f"\n（输出：{args.out / 'changeability.csv'}、{args.out / 'changeability.json'}；"
-          f"优化难度由 geo-gap-diagnosis difficulty.py --changeability 判）")
+          f"优化难度由 geo-presales-report-builder difficulty.py --changeability 判）")
     return 0
 
 if __name__ == "__main__":

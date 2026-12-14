@@ -40,7 +40,7 @@ MONITORING = SKILLS / "geo-monitoring" / "scripts"
 CRAWL_INTEGRITY = MONITORING / "audit_crawl_integrity.py"
 COLLECTOR = MONITORING / "collect_answers.py"
 JUDGE = SKILLS / "geo-metrics" / "scripts" / "sentiment_sentences.py"
-GAP = SKILLS / "geo-gap-diagnosis" / "scripts"
+GAP = HERE  # 缺口诊断脚本 2026-12-14 并入本 skill（原 geo-gap-diagnosis）
 
 # 「试跑」「售前」是售前诊断的旧叫法（2026-12-10 Suda：售前诊断和试跑是一个东西）
 KIND_ALIASES = {"试跑": "售前诊断", "售前": "售前诊断"}
@@ -436,7 +436,7 @@ def prep_bank(args, out: Path) -> tuple[Path, dict]:
 
 def stage_diagnosis_prep(args, out: Path) -> None:
     """阶段 2d：统计完就备诊断素材（2026-12-10 Suda「数据统计完就出诊断」）。
-    读数、障碍、难度、素材包都是确定性脚本，判法归 geo-gap-diagnosis / geo-monitoring；
+    读数、障碍、难度、素材包都是确定性脚本，判法在本 skill 的 references/diagnosis-rules.md 与 geo-monitoring；
     diagnosis.json 本身要查一手来源，仍由分析师按素材包写（阶段 5d）。"""
     kind = case_report_kind(args.case)
     if kind != "售前诊断" and not args.diagnosis_prep:
@@ -487,7 +487,7 @@ def stage_verify_render(args, out: Path) -> None:
     # 页面多选筛选由 report-engine.js 从 facts 现算；每个预算切片对应的单选组合必须与引擎逐项一致
     run(["node", HERE / "check_engine_parity.js", out / "report-data.json"], args.dry_run, "5b 引擎对账")
     if args.difficulty:
-        # 竞争难度与优化难度：geo-gap-diagnosis 的 difficulty.py 判，这里只接入并写成对客说法
+        # 竞争难度与优化难度：同目录 difficulty.py 判，这里只接入并写成对客说法
         run([sys.executable, HERE / "attach_difficulty.py", "--report", out / "report-data.json",
              "--difficulty", args.difficulty, "--out", out / "report-data.json"], args.dry_run, "5c 难度接入")
     # 售后基线也走这条流水线（prepare_baseline.py 在 Case 里写「报告类型」），文件名跟着类型走
@@ -505,7 +505,7 @@ def stage_verify_render(args, out: Path) -> None:
             prep = out / "diagnosis-prep"
             raise Pause(
                 f"售前诊断报告的「诊断与行动」是必选模块，缺 diagnosis.json。素材包已备好：{prep / 'materials' / 'materials.md'}"
-                f"（难度 {prep / 'difficulty'}）。按 geo-gap-diagnosis/references/diagnosis-writing.md 核对官网一手来源后"
+                f"（难度 {prep / 'difficulty'}）。按 references/diagnosis-writing.md 核对官网一手来源后"
                 "写 diagnosis.json，重跑时加 --diagnosis <diagnosis.json>；"
                 "确实不出时加 --allow-missing-diagnosis \"<理由>\"。")
     html = out / f"{args.brand_name or 'report'}-{kind}报告.html"
@@ -534,7 +534,7 @@ def main() -> int:
     parser.add_argument("--allow-lexicon-gaps", default="", metavar="理由",
                         help="词表查漏不通过时仍继续(写明理由);缺省暂停")
     parser.add_argument("--difficulty", type=Path,
-                        help="geo-gap-diagnosis difficulty.py 的输出目录或 difficulty.json;给了才出「竞争与优化难度」模块")
+                        help="difficulty.py 的输出目录或 difficulty.json;给了才出「竞争与优化难度」模块")
     parser.add_argument("--diagnosis", type=Path,
                         help="分析师写的 diagnosis.json;售前诊断报告必带,给了才出「诊断与行动」模块")
     parser.add_argument("--diagnosis-prep", action="store_true",

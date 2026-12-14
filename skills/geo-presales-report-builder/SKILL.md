@@ -1,9 +1,9 @@
 ---
 name: geo-presales-report-builder
-description: This skill should be used when running the full overseas GEO presales flow end to end (evaluation Case → Prompt generation → Scrapeless collection → crawl integrity → sentiment → HTML report, or resuming it from any intermediate stage; it owns the stage order and tells you which skill to invoke at each pause point — 售前全流程、跑售前报告、从采集目录续跑) and when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility, shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Do not use it to define metric calibers or to write report conclusions by hand.
+description: This skill should be used when running the full overseas GEO presales flow end to end (evaluation Case → Prompt generation → Scrapeless collection → crawl integrity → sentiment → HTML report, or resuming it from any intermediate stage; it owns the stage order and tells you which skill to invoke at each pause point — 售前全流程、跑售前报告、从采集目录续跑) and when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility, shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Also owns GEO gap diagnosis (merged from geo-gap-diagnosis 2026-12-14): reads a collection into seven layers, labels recommendation status and brand fact errors, finds page gaps, produces the optimisation-opportunity table, rates competition / optimisation difficulty per Prompt and Topic, and prepares and checks the report's 诊断与行动 module — use for 「为什么提及率低」「该优化什么」「缺口诊断」「竞争难度」「优化难度」「哪个主题好做」, also after-sales without a report. Do not use it to define metric calibers or brand recognition (geo-metrics), to collect answers or check crawl integrity (geo-monitoring), to pick or write Prompts, or to write content itself.
 metadata:
   author: Overseas GEO Project
-  version: "2.29.0"
+  version: "3.0.0"
 ---
 
 # 海外 GEO 售前诊断报告生成
@@ -12,7 +12,7 @@ metadata:
 
 ## 负责什么／不负责什么
 
-负责：售前全链路编排（Case → 生词 → 采集 → 报告，从任一中间阶段续跑，每个暂停点请哪个 skill 出场，见 [presales-flow.md](references/presales-flow.md)；2026-12-11 并入原 `geo-presales-pipeline`）；把「采集目录 + Case 记录」变成一份可直接给客户看的单文件 HTML 报告。读取 Scrapeless 采集 JSON、按国家/平台/主题切分、复用后端指标管线算全部指标、渲染 HTML。
+负责：售前全链路编排（Case → 生词 → 采集 → 报告，从任一中间阶段续跑，每个暂停点请哪个 skill 出场，见 [presales-flow.md](references/presales-flow.md)；2026-12-11 并入原 `geo-presales-pipeline`）；把「采集目录 + Case 记录」变成一份可直接给客户看的单文件 HTML 报告。读取 Scrapeless 采集 JSON、按国家/平台/主题切分、复用后端指标管线算全部指标、渲染 HTML；缺口诊断——七层读数、推荐与事实标注、页面缺口、优化机会表、竞争与优化难度、报告的「诊断与行动」（流程见 [gap-diagnosis.md](references/gap-diagnosis.md)；2026-12-14 并入原 `geo-gap-diagnosis`，售后不出报告时也从这里进）。
 
 不负责：采集和采集数据的可信度校验（走 `geo-monitoring`，本 skill 的前置步骤）、情感判读的规则（走 `geo-metrics`）。
 
@@ -26,8 +26,8 @@ metadata:
 - **购物商品卡**：开关先看命令行 `--shopping-cards`；没传时读题库 `config.shopping_cards`（`--case` 给 v8 题库时由 run_pipeline 带入 Case「商品卡」，任一产品线为「开」就开，「试跑后定」按关并警告）；都没有默认关。开了还要本次采集至少有一张带目录的商品卡。
 - **基线报告**：情感必出；默认不出购物商品卡、竞争与优化难度、诊断与行动三块，要出在 config 的 `extra_modules` 里写明。要出诊断，`extra_modules` 写 `diagnosis`。
 - **诊断素材**：数据统计（阶段 2）完，流水线自动跑读数、只改官网的障碍、竞争与优化难度和素材包，写到 `<out-dir>/diagnosis-prep/`（阶段 2d）；售前诊断报告总是跑，正式基线写了 `extra_modules: diagnosis` 才跑。
-- **竞争与优化难度**：给了 `--difficulty`（geo-gap-diagnosis `difficulty.py` 的输出）时多出这个模块。`scripts/attach_difficulty.py` 只把档位写成品牌方看得懂的话，不重新判（render-spec「竞争与优化难度」）。
-- **诊断与行动**：售前诊断报告必带诊断。`--diagnosis` 是分析师按 geo-gap-diagnosis 的 diagnosis-writing.md 写的 `diagnosis.json`，缺了流水线在阶段 5d 暂停，并给出 2d 素材包的位置；确实不出加 `--allow-missing-diagnosis "<理由>"`。有诊断时出「诊断与行动」模块，四个模块末尾各加一张「诊断」卡，作为该模块唯一的结论，模板里没有别的结论卡。
+- **竞争与优化难度**：给了 `--difficulty`（`scripts/difficulty.py` 的输出）时多出这个模块。`scripts/attach_difficulty.py` 只把档位写成品牌方看得懂的话，不重新判（render-spec「竞争与优化难度」）。
+- **诊断与行动**：售前诊断报告必带诊断。`--diagnosis` 是分析师按 [diagnosis-writing.md](references/diagnosis-writing.md) 写的 `diagnosis.json`，缺了流水线在阶段 5d 暂停，并给出 2d 素材包的位置；确实不出加 `--allow-missing-diagnosis "<理由>"`。有诊断时出「诊断与行动」模块，四个模块末尾各加一张「诊断」卡，作为该模块唯一的结论，模板里没有别的结论卡。
 
 ## 开始前读取
 
@@ -39,6 +39,7 @@ metadata:
 5. [客户中途换竞品](references/competitor-swap.md)——换展示竞品时聚合板块与逐回答的两条规则,客户中途提出换品牌时先读。
 6. [跨 skill 规范映射](../shared/canonical-intent-mapping.md)——诊断意图与客户标签的唯一权威词表。
 7. `geo-monitoring` 采集完整性检查的产出（前置步骤，见执行流程第 0 步）。
+8. [缺口诊断](references/gap-diagnosis.md)——**写「诊断与行动」、判竞争与优化难度、做售后优化机会表时先读**；规则 [diagnosis-rules.md](references/diagnosis-rules.md)，写法 [diagnosis-writing.md](references/diagnosis-writing.md)。
 
 ## 输入
 
@@ -268,6 +269,7 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
 - `meta.questions` 每题必须带 `intent`(从题库 `diagnostic_intent` 映射的中文标签):明细表的情感列、切片过滤都靠它,缺失时明细正向情感占比列会整列显示「—」(实例见 [案例备注](references/case-notes.md))。
 - 情感没判读（`meta.sentiment_claims_status` 不是 complete）或判读完一条正负信号都没有：报告不出情感模块、问题明细的正向情感占比列和抽屉里的情感，不许用占位数字冒充。**情感必出**（售前诊断与售后基线都是，Suda 2026-12-11），流水线开跑前就会拦缺 `--brands`/`--target` 的情况；上面两种「不出」是数据真没有时的兜底。商品卡开关为关（命令行与题库都没给开），或本次采集一张带目录的商品卡都没有时同样不出。
 - 产物归档到 `10-售前诊断报告/评测数据/<品牌名>/` 对应任务目录，与可见度统计并列。
+- 改诊断脚本或规则后跑 `python3 evals/e2e_gap_diagnosis.py`（85 条）和 `python3 evals/e2e_diagnosis_materials.py`（26 条），报告写到 `reports/gap-diagnosis-e2e.md`。
 
 ## 已知边界
 

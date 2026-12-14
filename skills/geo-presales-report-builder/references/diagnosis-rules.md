@@ -89,7 +89,7 @@
 | 信息怎么变好 | 改哪一页、补哪条事实或证据；先写站内最接近的现有页面 URL（脚本给候选，人确认），没有才写新建 |
 | 近端预期效果 | 动作生效时最先变的那个读数（见第 6 节主指标） |
 
-各断点对应的动作写法见 [gap-cause-action-table.md](gap-cause-action-table.md)。
+各断点对应的动作写法见 [diagnosis-gap-cause-action-table.md](diagnosis-gap-cause-action-table.md)。
 
 ## 6. 度量契约
 

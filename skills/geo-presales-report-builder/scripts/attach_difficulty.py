@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把优化难度接进 report-data.json，并写成品牌方看得懂的话。
 
-难度怎么判归 geo-gap-diagnosis（scripts/difficulty.py，规则在它的 references/diagnosis-rules.md 第 8 节）；
+难度怎么判在同目录 difficulty.py（规则在 references/diagnosis-rules.md 第 8 节）；
 这里只读它的 difficulty.json，把档位和读数换成对客说法，渲染层原样展示，不再计算。
 
 对客说法的规则（Suda 2026-11-30 第四版）：

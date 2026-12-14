@@ -1,15 +1,15 @@
 {
   "name": "geo-presales-report-builder",
-  "version": "2.29.0",
+  "version": "3.0.0",
   "owner": "海外 GEO 项目",
-  "updated_at": "2026-12-11",
+  "updated_at": "2026-12-14",
   "status": "active",
   "maturity_tier": "production",
   "lifecycle_stage": "production",
   "context_budget_tier": "production",
   "review_cadence": "per-release",
   "entrypoint": "SKILL.md",
-  "summary": "售前全链路编排（Case → 生词 → 采集 → 报告，2026-12-11 并入原 geo-presales-pipeline）；从 Scrapeless 采集数据 + Case 记录生成客户可看的单文件 HTML 报告（售前诊断与售后试跑/正式基线同一套渲染），指标口径与品牌识别复用 geo-metrics 的 geo_presales_core。可选「诊断与行动」模块（attach_diagnosis.py，有诊断时替换模板结论）。",
+  "summary": "售前全链路编排（Case → 生词 → 采集 → 报告，2026-12-11 并入原 geo-presales-pipeline）；从 Scrapeless 采集数据 + Case 记录生成客户可看的单文件 HTML 报告（售前诊断与售后试跑/正式基线同一套渲染），指标口径与品牌识别复用 geo-metrics 的 geo_presales_core。缺口诊断（2026-12-14 并入原 geo-gap-diagnosis）：七层读数、推荐状态标注、页面缺口、优化机会表、竞争/优化难度，以及报告「诊断与行动」模块（attach_diagnosis.py，有诊断时替换模板结论）。",
   "target_platforms": [
     "openai",
     "claude",
@@ -21,6 +21,7 @@
     "references",
     "reports",
     "scripts",
-    "tests"
+    "tests",
+    "evals"
   ]
 }

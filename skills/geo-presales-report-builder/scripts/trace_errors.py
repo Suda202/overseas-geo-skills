@@ -8,7 +8,7 @@
 - 这条回答引用的页面：answers.jsonl 里的官网和第三方引用 URL，正文借用 page_gap.py 的缓存（--pagegap），
   缓存里没有的直连抓一次（--no-fetch 关掉），抓不到记「未知」，不当成「没写」。
 
-按找到的位置判原因（规则在 references/gap-cause-action-table.md 断点 8）：
+按找到的位置判原因（规则在 references/diagnosis-gap-cause-action-table.md 断点 8）：
 - 官网自相矛盾：错误值出现在官网页面上（AI 照抄了官网某一页）；
 - 第三方页面：只出现在被引的第三方页面上；
 - 混淆型号：labels 里标了 `model_mixup`；或错误值正是事实表（--facts）里另一条事实的值、又不在被引第三方页上；

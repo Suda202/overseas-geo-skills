@@ -75,7 +75,7 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
 
 ## 竞争难度与优化难度(2026-11-20;11-30 第四版)
 
-数据由 `scripts/attach_difficulty.py` 接入(读 geo-gap-diagnosis `difficulty.py` 的 difficulty.json,判法在它的 diagnosis-rules.md 第 8 节),说法在数据层写好,前端只展示。模块排在情感后、问题明细前。
+数据由 `scripts/attach_difficulty.py` 接入(读本 skill `difficulty.py` 的 difficulty.json,判法在 [diagnosis-rules.md](diagnosis-rules.md) 第 8 节),说法在数据层写好,前端只展示。模块排在情感后、问题明细前。
 
 - **开头一句**:「竞争难度:这个主题的推荐名单被几家品牌占得多牢,和 X 无关。优化难度:只改官网,把 X 做进 AI 回答有多难,看两点:有没有挡路的障碍(AI 推荐别的品类、竞品参数更强、AI 主要引用第三方网站),以及 AI 现在认不认识 X。竞争格局:哪几家在大多数问题里都被推荐。都不代表能提升多少。」
 - **主题表**:主题 / 竞争难度 / 优化难度 / 原因 / 现状 / 竞争格局 / 建议先做的问题。两个难度都是高中低三色小标签,鼠标停在竞争难度上显示各档题数;没有可评估的题写「暂不评估」。原因按类归并计数,只有六种:AI 推荐的多是别的品类、竞品的关键参数更强、AI 主要引用第三方网站、AI 还不认识本品(以上判高)、AI 在相关问题里见过本品(判中)、AI 已经提到过本品(判低)。现状写分布。竞争格局先给灰色小标签(一家主导 / 一家固定 / 几家固定 / 有领先者 / 格局未定 / 很少点名品牌),再写一句谁在大多数问题里都被推荐。建议先做的问题是编号按钮,优化难度低的在前、中的在后,已是提及最多的品牌之一的题不放,点开同一个问题详情抽屉,没有写「暂无」。跟主题筛选走,不跟平台、意图筛选走(按全部平台合并判)。
@@ -85,7 +85,7 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
 
 ## 诊断与行动(售前必选,基线可选;2026-11-24 / 11-27)
 
-分析师写的诊断,不是脚本算的。售前诊断报告必出:缺 `diagnosis.json` 时流水线停在阶段 5d(确实不出加 `--allow-missing-diagnosis "<理由>"`);售后基线按 config `extra_modules` 里的 `diagnosis` 决定。写法规则在 geo-gap-diagnosis `references/diagnosis-writing.md`,素材由它的 `scripts/diagnosis_materials.py` 整理。
+分析师写的诊断,不是脚本算的。售前诊断报告必出:缺 `diagnosis.json` 时流水线停在阶段 5d(确实不出加 `--allow-missing-diagnosis "<理由>"`);售后基线按 config `extra_modules` 里的 `diagnosis` 决定。写法规则在 [diagnosis-writing.md](diagnosis-writing.md),素材由 `scripts/diagnosis_materials.py` 整理。
 
 - **接入**:`scripts/attach_diagnosis.py --report report-data.json --diagnosis diagnosis.json --out report-data.json`(原样写进顶层 `diagnosis`);`run_pipeline.py --diagnosis`、基线 config 的 `diagnosis` 键会自动跑这一步(阶段 5d)。
 - **五张诊断卡**:核心洞察、可见度、购物商品卡、引用、情感模块末尾各一张,读 `module_insights.<overview|competition|shopping|sources|distribution>`(商品卡那张 2026-12-11 加;商品卡模块不出时这张也不出,模块出了却没写时 `attach_diagnosis.py` 给警告) 的 `headline` 和 `points`(points 用 `**加粗**`；渲染层先转义再转 markdown，写 `<strong>` 会原样显示成文字)。模板自动生成的「结论」卡已删(Suda 2026-11-27:只复述看板数字,没有信息量);某个模块没写诊断就不出这张卡,该模块也就没有结论层。
@@ -93,7 +93,7 @@ Markdown 转换的处理顺序不能随意调换,引用 pill 必须在普通链�
   - 主题诊断 `topics[]`(按分析师给的顺序排,先做的在前):主题 / 优化优先级(`opt_priority` 高中低,没有时退回 `priority`)/ 差在哪 `gap`(2–4 条短句的列表,渲染成圆点列表;旧数据是一段字符串照常显示)。「做什么」2026-12-11 起并进行动清单,不再单列;旧诊断写了 `next` 时才出「做什么」列。`internal_note` 不显示。优化优先级由分析师综合需求、AI 认知差距、优化难度判;页面只显示档位,鼠标悬停(或键盘聚焦)在档位标签上弹出理由 `opt_priority_basis`(三行:需求 / AI 认知差距 / 只改官网的效果,用 `\n` 分隔,对客说法,不出「可改变性」等内部用语);`awareness_gap` 留在数据里不显示(Suda 2026-11-24;`changeability` 2026-12-10 起不再写,旧数据里有也不显示)。悬停浮层与指标 i 提示共用 `bindTips`,任何带 `has-tip` 和 `data-tip` 的元素都能用。
   - AI 说错或说不清的品牌事实 `conflicts[]`:事项 `item` / AI 怎么说 `ai_says` / 官网怎么写 `site_says` / 影响 `impact` / 怎么改 `fix`。只放有影响的几条。
   - 行动清单 `missing_pages[]`:优先级 `priority`(P0–P3 或「可选」,窄列)/ 主题 `topic`(2026-12-11 加,旧数据没有时不出这列)/ 要做什么 `page`(前面带类型小标签 `type`,下面小字是写什么 `content`)/ 放在哪 `where` / 为什么 `evidence`(末尾附参照 `reference`,网址只显示域名,点开新窗口)。`check_note` 是内部核对记录,不显示。
-  - 篇幅:各字段字数上限和写法见 geo-gap-diagnosis `diagnosis-writing.md`「篇幅」,`attach_diagnosis.py` 超了给警告不阻断。
+  - 篇幅:各字段字数上限和写法见 [diagnosis-writing.md](diagnosis-writing.md)「篇幅」,`attach_diagnosis.py` 超了给警告不阻断。
 - 诊断内容是全量口径,不随筛选变化;不写口径说明。`scope_note`、`actions` 字段已停用(旧数据里有也不显示)。
 
 ## 引用模块

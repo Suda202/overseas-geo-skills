@@ -29,7 +29,7 @@ metadata:
 | site_competitor_policy | 官网/博客文章能否写竞品：可写 / 不写；可附禁写竞品名单 | 选填 |
 | engines | 目标海外 AI 平台 | 选填 |
 | zhishi_custom_id | 营销知识库 ID（可选知识源） | 选填 |
-| diag_dir | 该客户 geo-gap-diagnosis 诊断目录（有采集数据时填，步骤 3.4 用） | 选填 |
+| diag_dir | 该客户缺口诊断目录（geo-presales-report-builder）（有采集数据时填，步骤 3.4 用） | 选填 |
 | authors | 专家与内容作者资料：姓名、职位、专业简介、擅长领域、LinkedIn URL、资质、可署名或审核的内容范围（客户提供并授权） | 选填 |
 | site_pages | 官网已有相关页面 URL 清单（内链与新写/改写判断用；没给时用 net.py 抓官网 sitemap） | 选填 |
 
@@ -59,7 +59,7 @@ metadata:
 - 规则细节见 [references/09-ai-answer-structure.md](references/09-ai-answer-structure.md)。
 
 ### 步骤 3.4 高引用页与推荐理由拆解（主输入，有采集数据时必做）
-- 前提：该客户有 geo-monitoring 采集并跑过 geo-gap-diagnosis（至少 `layer_readings.py`；有 `labels/` 与 `page_gap.py` 产物时信息更全）。
+- 前提：该客户有 geo-monitoring 采集并跑过 geo-presales-report-builder 的缺口诊断（至少 `layer_readings.py`；有 `labels/` 与 `page_gap.py` 产物时信息更全）。
 - 跑 `python3 -I scripts/topic_citation_brief.py --diag <诊断目录> --out <诊断目录>/topic-brief`，按主题输出：被引回答数排前的页面（平台、官网/竞品站/第三方、页面类型、本品与竞品在不在页上）、AI 推荐各品牌的原句、本品标注分布、AI 写错的本品事实。
 - 读法与动作：
   1. 页面类型 → 本主题该产出什么内容形式（高引用页以榜单为主就写榜单或场景选购指南，以商品页、规格页为主就先补产品详情页，以社区为主就转站外渠道，不在官网硬写）。
@@ -73,7 +73,7 @@ metadata:
 - 目的：定每篇文章「必须写到的小节」和「能拉开差距的角度」；不用于选词（选词归 geo-prompt-selection-builder）。
 - 搜什么：优先用 AI 真实发出的检索词（采集数据里 ChatGPT `search_model_queries`、Grok `tool_usages`，有 geo-monitoring 采集目录时取）；没有采集数据时用该篇主关键词。每篇 1–2 个查询，`net.py search "<词>" --gl <市场国家码> --hl <语言>`。
 - 看什么（取前 10 条自然结果，正文用 `net.py fetch` 一次传齐）：① 页面类型与来源（榜单/指南/对比/产品页；直接竞品、媒体还是相邻品类）→ 决定文章类型；② 3 篇以上都出现的小节或话题 → 列为必写小节；③ 各页做得好与做得差的地方 → 列为差异化角度（更细的分类、更具体的参数、对方没写的限制条件）；④ 一句话归纳搜索意图。
-- 与 AI 引用页交集：有 geo-gap-diagnosis 产物时，把它列出的 AI 引用页与前 10 取交集，交集页面最优先对标；AI 推荐别家的理由句里出现、而我方资料缺的事实，列入「待补事实」交给知识库或客户确认，不得自行编造补齐。
+- 与 AI 引用页交集：有缺口诊断产物时，把它列出的 AI 引用页与前 10 取交集，交集页面最优先对标；AI 推荐别家的理由句里出现、而我方资料缺的事实，列入「待补事实」交给知识库或客户确认，不得自行编造补齐。
 - 输出 `serp_brief`（每篇一条）：query、page_types、must_cover（话题 + 出现篇数）、differentiators、intent、overlap_with_ai_citations、facts_missing。
 - 只作结构参考：竞品文章的事实不得搬进我方正文；与渠道规则冲突时以渠道规则为准（例如官网渠道不写竞品，即使前 10 都是竞品对比，也只取判断维度）。
 
