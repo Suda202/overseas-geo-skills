@@ -294,7 +294,7 @@ class ComputeTests(unittest.TestCase):
             proc = run("compute", "--units", units, "--labels", labels,
                        "--out-csv", out_csv, "--out-metrics", metrics)
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn("正向率 = 2/3 = 66.7%", proc.stdout)
+            self.assertIn("正向情感占比 = 2/3 = 66.7%", proc.stdout)
             rows = list(csv.DictReader(open(out_csv, encoding="utf-8-sig")))
             self.assertEqual(len(rows), 3)
             self.assertEqual([r["sentiment"] for r in rows], ["P", "P", "G"])

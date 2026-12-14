@@ -36,7 +36,7 @@ BODIES = {
     ],
     "gemini": [
         "Kiro Tea and Acme Matcha both work for lattes. ([Acme][1])\n\n[1]: https://acme.com/ \"Acme\"",
-        "Acme Matcha is beginner friendly. ([Blog][1])\n\n[1]: https://teareview.com/beginner \"Blog\"",
+        "Look for a fine powder and a fresh harvest date. ([Blog][1])\n\n[1]: https://teareview.com/beginner \"Blog\"",
         "Zen Leaf has better value than Acme Matcha.",
     ],
 }
@@ -79,6 +79,17 @@ def test_engine_parity_on_built_sample(tmp_path):
     data = json.loads(data_path.read_text(encoding="utf-8"))
     assert data.get("facts"), "build_report_data 应产出 facts"
     assert len(data["slices"]) >= 10, f"切片太少，覆盖不到平台 × 主题 × 意图：{len(data['slices'])}"
+
+    # 6 条有效回答，其中 5 条提过纳入品牌、5 条提过本品；多品牌共现不能撑大分母。
+    full = data["slices"]["||"]
+    assert full["kpis"]["mention_rate"] == "83.3%"
+    assert full["kpis"]["share_of_voice"] == "100.0%"
+    by_question = {row["qid"]: row for row in full["records"]}
+    assert by_question[2]["share"] == "100.0%"
+    gemini = data["slices"]["|Gemini|"]
+    gemini_rows = {row["qid"]: row for row in gemini["records"]}
+    assert gemini_rows[2]["mention_rate"] in {"0%", "0.0%"}
+    assert gemini_rows[2]["share"] == "—"
 
     result = _parity(data_path)
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]

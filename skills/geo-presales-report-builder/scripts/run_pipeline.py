@@ -42,6 +42,7 @@ MONITORING = SKILLS / "geo-monitoring" / "scripts"
 CRAWL_INTEGRITY = MONITORING / "audit_crawl_integrity.py"
 COLLECTOR = MONITORING / "collect_answers.py"
 JUDGE = SKILLS / "geo-metrics" / "scripts" / "sentiment_sentences.py"
+RESEARCH = SKILLS / "geo-metrics" / "scripts" / "research_lexicon.py"
 COMPARE = SKILLS / "geo-metrics" / "scripts" / "comparison_verdicts.py"
 GAP = HERE  # 缺口诊断脚本 2026-12-14 并入本 skill（原 geo-gap-diagnosis）
 
@@ -275,6 +276,7 @@ def stage_lexicon(args) -> None:
                 print(f"⚠ {message} 已按 --allow-lexicon-gaps 放行:{args.allow_lexicon_gaps}")
             else:
                 raise Pause(message + "确实不处理时加 --allow-lexicon-gaps \"<理由>\"。")
+        stage_lexicon_research(args)
         return
     run([sys.executable, SKILLS / "geo-metrics" / "scripts" / "mine_brand_lexicon.py",
          "--collect-dir", args.collect, "--out", candidates], args.dry_run, "1 词表挖掘")
@@ -282,6 +284,29 @@ def stage_lexicon(args) -> None:
         f"词表 {args.lexicon} 不存在。已挖掘候选到 {candidates},"
         f"请人工过一遍冻结成 brands[].name/aliases/type 结构后重跑。"
         f"机器无法可靠区分品牌名与品类词,这一步不能自动化。")
+
+
+def stage_lexicon_research(args) -> None:
+    """阶段 1b：词表调研（2026-12-14）。每个竞品、开放品牌查一次标准名、别名、官网，写回词表打 researched 标记；
+    已调研的复用，只有新收进词表的品牌要查。查法见 geo-metrics references/lexicon-research.md。"""
+    cmd = [sys.executable, RESEARCH, "check", "--lexicon", args.lexicon]
+    print(f"→ [1b 词表调研] {' '.join(str(c) for c in cmd)}")
+    if args.dry_run:
+        return
+    rc = subprocess.run([str(c) for c in cmd]).returncode
+    if rc not in (0, 1):
+        raise SystemExit(f"[1b 词表调研] research_lexicon 失败(退出码 {rc})")
+    if rc == 0:
+        return
+    if args.allow_lexicon_unresearched:
+        print(f"⚠ [1b 词表调研] 有品牌没调研，已按 --allow-lexicon-unresearched 放行:{args.allow_lexicon_unresearched}")
+        return
+    work = args.out_dir / "lexicon-research"
+    run([sys.executable, RESEARCH, "prepare", "--lexicon", args.lexicon, "--out", work], False, "1b 待查清单")
+    raise Pause(
+        f"词表有品牌没调研别名和官网。按 geo-metrics/references/lexicon-research.md 联网查 {work / 'lexicon-research-todo.jsonl'}，"
+        f"结果写 {work / 'lexicon-research'}/batch-NNN.jsonl，再跑\n    {sys.executable} {RESEARCH} merge --lexicon {args.lexicon} --out {work}\n"
+        "merge 通过后重跑本命令；确实不查时加 --allow-lexicon-unresearched \"<理由>\"。")
 
 
 def stage_build(args, out: Path) -> None:
@@ -607,6 +632,8 @@ def main() -> int:
                         help="分析师写的 diagnosis.json;售前诊断报告必带,给了才出「诊断与行动」模块")
     parser.add_argument("--diagnosis-prep", action="store_true",
                         help="非售前诊断报告(正式基线)也在统计完备诊断素材;售前诊断报告总是备")
+    parser.add_argument("--allow-lexicon-unresearched", default="", metavar="理由",
+                        help="词表有品牌没调研别名和官网时放行(默认暂停,见 geo-metrics references/lexicon-research.md)")
     parser.add_argument("--allow-missing-sentiment", default="", metavar="理由",
                         help="确实不出情感模块时写理由放行(情感默认必出)")
     parser.add_argument("--allow-missing-diagnosis", default="", metavar="理由",

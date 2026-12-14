@@ -3,7 +3,7 @@ name: geo-presales-report-builder
 description: This skill should be used when running the full overseas GEO presales flow end to end (evaluation Case → Prompt generation → Scrapeless collection → crawl integrity → sentiment → HTML report, or resuming it from any intermediate stage; it owns the stage order and tells you which skill to invoke at each pause point — 售前全流程、跑售前报告、从采集目录续跑) and when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility (with the comparison-prompt win rate), shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Also owns GEO gap diagnosis (merged from geo-gap-diagnosis 2026-12-14): reads a collection into seven layers, labels recommendation status and brand fact errors, finds page gaps, produces the optimisation-opportunity table, rates competition / optimisation difficulty per Prompt and Topic, and prepares and checks the report's 诊断与行动 module — use for 「为什么提及率低」「该优化什么」「缺口诊断」「竞争难度」「优化难度」「哪个主题好做」, also after-sales without a report. Do not use it to define metric calibers or brand recognition (geo-metrics), to collect answers or check crawl integrity (geo-monitoring), to pick or write Prompts, or to write content itself.
 metadata:
   author: Overseas GEO Project
-  version: "3.3.1"
+  version: "3.4.3"
 ---
 
 # 海外 GEO 售前诊断报告生成
@@ -235,7 +235,7 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
 |---|---|
 | 提及率 | 目标品牌出现的回答数 ÷ 提及类样本的有效回答数。售前 HTML 的提及类样本是**全部意图类型**；题面点名品牌的题提及率接近 100%，由看报告的人按主题、意图类型筛选排除；core 缺省（上传 CSV）仍只看 Discovery |
 | 提及率排名 | 按提及率在全部纳入品牌中的位置 |
-| 声量份额 | 目标品牌提及量 ÷ **全部纳入品牌**提及量之和 |
+| 声量份额 | 提及目标品牌的有效回答数 ÷ 提及至少一个纳入品牌的有效回答数；每条回答在分母只计一次 |
 | 平均提及位置 | 被提及时在全部纳入品牌中的首次出现次序均值 |
 | 引用次数 | **只计正文 pill（`([来源名][N])`）的出现次数**，同一编号出现 N 次计 N 次，不做回答内去重；正文没有 pill 即 0 次，不拿供应商字段的来源清单充数 |
 | 引用份额 | 指向官网的引用次数 ÷ 全部引用次数。**四个层级都保留**：单条回答（抽屉）、单题（明细表）、单平台（平台切片）、多回答多平台（全量切片）。官网、来源类别、域名、页面四处份额同一口径：分子、分母都是**未去重引用次数**；去重（到回答 / 到 URL）只用于 `citation_units.unique_sources` 这类「有多少个不同来源」的计数，不进任何份额的分子分母，也不参与榜单挑选和排序 |
@@ -254,7 +254,7 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
 
 **品牌名一律用买家或行业常用的代表性品牌名**：目标品牌（Case「品牌」）、配置竞品（Case「竞品 N」）和开放品牌词表的 `name` 都只写品牌本身——`Braun`、`Philips`、`SmoothSkin`、`Nood`；产品线、系列名（`Silk·expert`、`Skin i·expert`、`Lumea`）不进品牌名；不是机械取最短，`HTC VIVE`、`BCD Travel` 这类官方复合名照用。别名先用官网和搜索推理补齐常见写法；产品线、系列名要不要计入提及，等采集结果出来再定：AI 首次提到通常连品牌名一起写（`Braun Silk·expert Pro 5`、`Philips Lumea 9000`），容易被单独提起的（如 ThinkPad）先配进该品牌的别名（有些表里叫「项目内辅助识别词」），不预先穷举型号。报告所有展示位置（榜单、矩阵、情感条、图例、抽屉品牌对比）直接显示这个名字，不另做展示层改名。`--brand-suffixes` + `displayBrand()` 只给存量数据兜底：新报告发现品牌名带产品线，回 Case 和词表改名字，不要靠剥后缀掩盖。
 
-参与计算的品牌 = 目标品牌 + 全部配置竞品 + 开放品牌词表命中的品牌（单品类通常在几十到上百个）。声量份额与平均提及位置的分母都是这一整集，**不是只有展示的几个**。
+参与计算的品牌 = 目标品牌 + 全部配置竞品 + 开放品牌词表命中的品牌（单品类通常在几十到上百个）。声量份额按这一整集判断有效回答是否提到品牌，平均提及位置也在这一整集内排位；展示品牌的筛选不缩小统计范围。
 
 前端每个榜单**只展示本主题所属产品线的品牌**：本品和配置竞品（1–3 个）必留，按提及率补开放品牌到合计 7 个。用 Case 的「竞品 N 主题」限定配置竞品只在哪些主题的切片里出现；未限定则所有主题都展示。全部主题切片与「类型:X」意图切片展示全部配置竞品。其余品牌仍进声量分母。**情感模块（正负向占比、竞品情感矩阵）与可见度共用同一品牌集**（`slice.brand_display`），没判读的品牌显示「—」；情感总览条的品牌顺序与 `sentiment.matrix.rows` 一样按正向占比从大到小。
 

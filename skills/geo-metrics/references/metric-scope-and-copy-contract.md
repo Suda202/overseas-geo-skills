@@ -18,6 +18,7 @@
 - 统计层默认原则（2026-11-10 Suda）：引用默认统计全部意图类型，各类型切片都算出来；展示哪一批由报告按需求决定。
 
 - 提及类指标（提及率、提及率排名、声量份额、平均提及位置）统计**全部意图类型**（Suda 2026-11-23，推翻 11-11 只算发现＋替代）。题面点名品牌的题提及率接近 100%，模块层不再整列置「—」，由看报告的人按主题、意图类型筛选排除。
+- **声量份额**：提及目标品牌的有效提及类回答数 ÷ 提及任一纳入品牌的有效提及类回答数。同一回答提到多家，分母只加 1；无品牌回答不进分母，各品牌份额可合计超过 100%。提及率仍以全部有效提及类回答为分母。
 - 引用分两处：**核心洞察的引用份额、引用率和可见度矩阵的品牌引用份额与提及率同一批回答**（2026-11-23 起为全部意图类型；`citation_scope = "visibility"` 仍成立）；**引用模块（来源类别、域名、页面、官网页面）和问题明细统计全部意图类型**，按数据筛选收窄。
 - 实现：`build_report_data.build_config` 写 `visibility_intent_groups = [全部意图代码]`（2026-11-23 起；此前为 `[["discovery", "alternatives"]]`）、`citation_scope = "visibility"`（核心洞察的引用与提及类同一批回答），core `compute_metrics` 读这两个键；不写 `citation_scope` 时 core 统计全部有效回答；`build_sources` 从全部有效回答算引用模块。编辑侧影子审计显式写 `citation_scope = "visibility"`，提及类不写分组时只看 Discovery，对齐上传 CSV。`verify_report_data.py` 按同口径独立复算，页面多选由 `report-engine.js` 现算、`check_engine_parity.js` 对账。
 - 售后基线 HTML 2026-11-20 起和售前报告是同一套渲染（`geo-presales-report-builder/scripts/prepare_baseline.py` 准备输入后走售前流水线），口径完全相同；取代 10-22 的「所有题都计入提及率、全部类型引用只合并发现和品类认知」。

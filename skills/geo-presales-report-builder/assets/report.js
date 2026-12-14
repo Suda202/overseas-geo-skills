@@ -314,7 +314,7 @@
     var items = [
       ["提及率", k.mention_rate, "提到监测对象的回答 ÷ 有效回答。全部意图类型都算，要看某类题用上方筛选。"],
       ["提及率排名", k.mention_rank, "按提及率由高到低在当前品牌集合中的位置。"],
-      ["声量份额", k.share_of_voice, "监测对象被提及的次数 ÷ 全部纳入品牌被提及的次数之和。"],
+      ["声量份额", k.share_of_voice, "提及监测对象的回答数 ÷ 提及至少一个纳入品牌的回答数。同一条回答只计一次，各品牌占比可重叠。"],
       ["平均提及位置", k.average_rank, "监测对象被提及时在回答里的平均位置，数值越小越靠前。"],
       ["引用份额", k.official_share, "指向监测对象官网的引用次数 ÷ 全部引用次数。"],
       ["引用率", k.official_citation_rate, "正文至少引用一次监测对象官网的回答 ÷ 有效回答。一条回答引用多次只算一次。"]
@@ -378,45 +378,22 @@
     }
 
     var share = comp.share || [];
-    var donutEl = document.getElementById("competitionShare");
-    if (donutEl) {
-      var segments = [];
-      var total = 0;
-      mention.forEach(function (row, index) {
-        var value = Number(share[index] || 0);
-        var color = row[4] || "";
-        segments.push({
-          name: row[0],
-          value: value,
-          color: "var(--" + (color === "gold" ? "gold" : color === "" ? "navy" : color) + ")",
-          target: color === "gold"
-        });
-        total += value;
-      });
-      // 声量份额分母是全部纳入品牌（含未展示的开放品牌），展示几行相加不足 100%，
-      // 余量单列为「其他品牌」，否则环形图只会画出一小块。
-      var residual = Math.round((100 - total) * 10) / 10;
-      if (residual > 0.5) {
-        segments.push({ name: "其他品牌", value: residual, color: "var(--quiet)", target: false });
-      }
-      // 环形图与图例使用同一份排序结果，保证颜色与品牌一一对应。
-      segments.sort(function (a, b) { return b.value - a.value; });
-      var stops = [];
-      var cursor = 0;
-      segments.forEach(function (seg) {
-        stops.push(seg.color + " " + cursor + "% " + (cursor + seg.value) + "%");
-        cursor += seg.value;
-      });
-      if (!stops.length) stops.push("var(--line) 0% 100%");
-      var targetRow = segments.filter(function (r) { return r.target; })[0] || segments[0];
-      donutEl.innerHTML =
-        '<div class="donut-wrap"><div class="donut" style="background:conic-gradient(' + stops.join(",") + ')"></div>' +
-        '<div class="donut-center"><b>' + esc(targetRow ? targetRow.value.toFixed(1) + "%" : "—") + "</b><small>" +
-        esc((targetRow ? displayBrand(targetRow.name) : "")) + "</small></div></div>" +
-        '<div class="donut-legend">' + segments.map(function (row) {
-          return "<div" + (row.target ? ' class="is-target"' : "") + '><i style="background:' + row.color + '"></i><span>' +
-            esc(displayBrand(row.name)) + "</span><b>" + row.value.toFixed(1) + "%</b></div>";
-        }).join("") + "</div>";
+    var shareEl = document.getElementById("competitionShare");
+    if (shareEl) {
+      // 各品牌的回答可重叠：每根条形都按独立的 0–100% 刻度显示。
+      var rows = share.some(function (value) { return value != null; }) ? mention.map(function (row, index) {
+        var value = share[index];
+        var target = row[4] === "gold";
+        var label = value == null ? "—" : (value === 0 ? "0%" : Number(value).toFixed(1) + "%");
+        return '<div class="bar-row' + (target ? ' is-target' : '') + '" title="' +
+          esc(displayBrand(row[0]) + "：" + label) + '">' +
+          '<span class="bar-label">' + esc(displayBrand(row[0])) + '</span>' +
+          '<div class="track" aria-hidden="true"><div class="fill ' + (target ? 'gold' : 'navy') +
+          '" style="width:' + (value == null ? 0 : Number(value)) + '%"></div></div>' +
+          '<b class="bar-val">' + esc(label) + '</b></div>';
+      }).join("") : emptyRow("没有提及纳入品牌的回答");
+      shareEl.innerHTML = '<p class="voice-share-note">在提及品牌的回答中，各品牌出现的比例。合计可超过 100%。</p>' +
+        '<div class="bar-list voice-share-bars">' + rows + '</div>';
     }
 
     renderComparison(slice);
@@ -864,11 +841,11 @@
     var body = "<tbody>" + themes.map(function (theme) {
       var row = matrix[theme] || {};
       var cells = brands.map(function (brand) {
-        var cell = row[brand] || { pos: 0, neg: 0, rate: "—", top_attribute: "", top_dir: "" };
-        var display = cell.top_attribute || "—";
-        var dirClass = cell.top_dir === "pos" ? "dir-pos" : cell.top_dir === "neg" ? "dir-neg" : "dir-none";
-        var title = esc(brand + " · " + theme + " · 正 " + cell.pos + " / 负 " + cell.neg);
-        return '<td class="theme-cell ' + dirClass + '" title="' + title + '">' + esc(display) + "</td>";
+        var cell = row[brand] || { rate: "—" };
+        var display = cell.rate || "—";
+        var rateClass = sentimentRateClass(sentimentRateValue(display));
+        var title = esc(displayBrand(brand) + " · " + theme + " · 正向情感占比 " + display);
+        return '<td class="theme-cell ' + rateClass + '" title="' + title + '">' + esc(display) + "</td>";
       }).join("");
       return "<tr><th>" + esc(theme) + "</th>" + cells + "</tr>";
     }).join("") + "</tbody>";
@@ -1221,7 +1198,7 @@
       shown.map(function (b) {
         var miss = !b.mention_count;
         return "<tr" + (b.role === "target" ? ' class="self"' : "") + "><td>" + esc(displayBrand(b.name)) + (b.role === "target" ? " ★" : "") + "</td>" +
-          "<td>" + (miss ? '<span class="miss">未提及</span>' : pct(b.mention_rate)) + "</td><td>" + (miss ? "—" : pct(b.share_of_voice)) +
+          "<td>" + (miss ? '<span class="miss">未提及</span>' : pct(b.mention_rate)) + "</td><td>" + pct(b.share_of_voice) +
             "</td><td>" + (b.average_rank ? b.average_rank.toFixed(1) : "—") + "</td>" +
           "<td>" + pct(b.citation_share) + "</td><td>" + pct(b.citation_rate) + "</td>" +
           (HAS_SENTIMENT ? "<td>" + esc(bs[b.name] || "—") + "</td>" : "") + "</tr>";

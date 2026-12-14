@@ -372,7 +372,8 @@ class Recomputer:
         # 变量名沿用 discovery：2026-11-07 起是提及类样本（发现＋替代；问题解决不统计提及率，2026-11-11）
         discovery_ids = self.visibility_ids(region, platform, topic)
 
-        discovery_answers = 0          # 有效提及类回答数（提及类分母）
+        discovery_answers = 0          # 有效提及类回答数（提及率分母）
+        branded_answers = 0            # 至少提及一个纳入品牌（声量份额分母）
         cite_answers = 0               # 有效提及类回答数（核心洞察引用分母：发现＋替代，同提及类）
         all_answers = 0                # 全部有效回答数（引用模块分母：全部意图类型）
         all_raw = 0                    # 引用模块：全部有效回答的引用次数
@@ -408,6 +409,8 @@ class Recomputer:
                                                       o["object_id"], repeat)]
                         if is_discovery:
                             discovery_answers += 1
+                            if mentioned:
+                                branded_answers += 1
                             for object_id in mentioned:
                                 mention_counts[object_id] += 1
                             if "target" in mentioned:
@@ -448,7 +451,6 @@ class Recomputer:
                                     if object_id in cited_owners:
                                         linked_answers[object_id] += 1
 
-        total_mentions = sum(mention_counts.values())
         target_mentions = mention_counts.get("target", 0)
         # 空切片（该切片没有任何有效 Discovery 回答）没有可比较的名次：与
         # build_report_data.rank_lookup_of 一致返回 `—`，而不是按排序位置给出
@@ -488,7 +490,7 @@ class Recomputer:
             ranks = own_ranks.get(object_id, [])
             object_stats[obj["name"]] = {
                 "mention_rate": _pct(count / discovery_answers) if discovery_answers else "—",
-                "share_of_voice": _pct(count / total_mentions) if total_mentions else "—",
+                "share_of_voice": _pct(count / branded_answers) if branded_answers else "—",
                 "average_rank": f"{sum(ranks) / len(ranks):.1f}" if ranks else "—",
                 "mention_rank": str(rank_lookup[object_id]),
                 "citation_share": (_pct(own_citations.get(object_id, 0) / raw_citations)
@@ -501,7 +503,7 @@ class Recomputer:
         return {
             "records": len(answered_qids),
             "mention_rate": _pct(target_mentions / discovery_answers) if discovery_answers else "—",
-            "share_of_voice": _pct(target_mentions / total_mentions) if total_mentions else "—",
+            "share_of_voice": _pct(target_mentions / branded_answers) if branded_answers else "—",
             "official_share": _pct(target_citations / raw_citations) if raw_citations else "—",
             "official_citation_rate": (_pct(target_cited_answers / cite_answers)
                                        if cite_answers else "—"),

@@ -164,7 +164,7 @@ def build_claims_sentiment(claims: list[dict], brands: list[str], target: str) -
         # 2026-11-27 Suda：同一模块内按正向占比从大到小排（原来是可见度提及率顺序），
         # 无信号品牌按「—」排最后；目标品牌带 ★。
         "matrix": {
-            "columns": ["正向率", "正向信号", "负向信号"],
+            "columns": ["正向情感占比", "正向信号", "负向信号"],
             "rows": [
                 {"brand": b, "target": b == target,
                  "values": [brand_stats[b]["pos_rate"],
@@ -325,7 +325,7 @@ def main() -> int:
     meta["sentiment_brands"] = brands
     meta["sentiment_note"] = (
         "情感判读了 %d 个品牌；情感模块与可见度用同一品牌集，未判读的品牌显示 —。"
-        "正向率 = 正向Claim 信号 ÷（正向 + 负向Claim 信号），排除中性。" % len(brands))
+        "正向情感占比 = 正向 Claim 信号 ÷（正向 + 负向Claim 信号），排除中性。" % len(brands))
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     head = report["slices"].get("||", report["slices"][next(iter(report["slices"]))])
@@ -335,7 +335,7 @@ def main() -> int:
         row = (head_sent.get("by_brand") or {}).get(brand)
         if row and "positive_signals" in row:
             print(f"  {brand:12s} 正 {row['positive_signals']:>3}  负 {row['negative_signals']:>3}"
-                  f"  正向率 {row['pos_rate']}（跨平台等权 {row['pos_rate_cross_platform']}，"
+                  f"  正向情感占比 {row['pos_rate']}（跨平台等权 {row['pos_rate_cross_platform']}，"
                   f"有信号平台 {row['platforms_with_signal']} 个）")
     print(f"写出 {args.out}")
     return 0

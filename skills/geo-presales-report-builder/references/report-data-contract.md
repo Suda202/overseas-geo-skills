@@ -125,7 +125,7 @@
       "neg": [{"label":"加水耗材负担","count":2,"evidence":{...}}]
     },
     "matrix": {
-      "columns": ["正向率","正向句","负向句"],
+      "columns": ["正向情感占比","正向信号","负向信号"],
       "rows": [
         {"brand":"Bewinch","target":true,"values":["96.3%","157","6"]},
         {"brand":"Coway","values":["81.7%","107","24"]}
@@ -202,11 +202,11 @@
 - `summary.total` = 去重后的 Claim 信号数(同回答同品牌同 semantic claim 只计 1 次,同 Attribute 下不同 Claim 各计一次);`pos_rate_cross_platform` 是各平台先算、再对**有信号的平台等权平均**的结果(无信号平台不补 0);`platforms_with_signal` 要一并展示,否则客户会以为等权值覆盖了全部平台。
 - `claims.pos` / `claims.neg` 是**归纳后的观点组**：`label` 为 4–8 字中文短语，`count` 是该观点在本切片内的出现次数，`evidence` 每组只给**一条**最有代表性的句子并附 `region`/`platform`/`question_id`（面板上的「查看对应回答」据此跳转）。
 - 归纳本身是全局做的；**每个切片按成员归属过滤后重算 `count` 并重选证据**，某切片里一条都不含的观点组不出现在该切片。
-- `matrix` 是**品牌情感占比表**，不是「属性 × 品牌」矩阵：按品牌给正向率与正负信号数；属性维度看 `theme_matrix`。
+- `matrix` 是**品牌情感占比表**，不是「属性 × 品牌」矩阵：按品牌给正向情感占比与正负信号数；属性维度看 `theme_matrix`。
 - `theme_matrix` 是**主题 × 品牌**矩阵（`themes` / `brands` / `matrix[theme][brand]`），与 `matrix` 并存的另一维度，别混用：
-  - 单元格取该主题下**计数最高的 attribute** 作为代表描述（`top_attribute` + `top_dir`），前端展示的是这个描述文本，**不是数字**；`pos`/`neg`/`rate` 只供筛选与排序。展示 attribute（而非 claim）是因为**极性住在 attribute 里**（「价格有竞争力」；attribute 是不带主题前缀的独立短语，主题已是矩阵的行，Suda 2026-10-21），只显示 claim 会丢掉正负；且 attribute 跨品牌通用，正是拿来横向比较的层级。字段名 2026-09-21 由 `top_claim` 更正为 `top_attribute`。
+  - 单元格展示该品牌在该主题下的**正向情感占比**（`rate`，正向 Claim 信号 ÷ 正负 Claim 信号），不显示正负次数和代表描述（Suda 2026-12-14）。`pos`/`neg` 用于计算和排序；`top_attribute` + `top_dir` 是该主题下计数最高的 attribute，保留在数据层供下钻和诊断取证。
   - 主题取 claims 自带的 `theme`（geo-metrics 聚类 2 的产物），由 geo-metrics `theme_brand_matrix` 计算。
-  - 展示颜色：正向绿、负向红、无数据 `—` 黑；主题列与非目标品牌表头黑，目标品牌高亮。
+  - 展示颜色与情感总览条同一档位：≥80% 绿、60% 至 80% 褐、<60% 红，无数据 `—` 黑；主题列与非目标品牌表头黑，目标品牌高亮。
 - `rows[].values` 与 `columns` 同序；`target` 为真的行是本品。末列「代表证据」要求句子明确点名该品牌且不含其他展示品牌，并优先取 60 字以上的完整句（标题式短句说明不了问题）。
 - `by_brand` 按品牌给 `signal_total` / `positive_signals` / `negative_signals` / `pos_rate` / `pos_rate_cross_platform` / `platforms_with_signal` / `by_platform` / `by_attribute` / `by_theme`。切片里没有任何 claim 时是占位块，`by_brand` 只有 `positive`/`negative`/`pos_rate`（全 0 和「—」），没有 `metric_basis`。
 
@@ -238,7 +238,7 @@
 
 - 可见度、声量、平均提及位置、引用、机会分档：复用 `geo-metrics/scripts/geo_presales_core` 的 `prepare_answers` 与 `compute_metrics`。
 - 可见度和引用统计覆盖所选切片的全部有效回答，不限发现题。情感样本按 geo-metrics `SENTIMENT_INTENTS`（发现、替代、对比、评估、信任）选题。
-- 声量份额分母 = 全部纳入对象的提及次数之和；纳入对象 = 目标品牌 + 全部配置竞品 + 开放品牌词表命中的品牌。
+- 声量份额分母 = 当前切片中提及至少一个纳入品牌的有效回答数。每条回答只计一次；纳入对象 = 目标品牌 + 全部配置竞品 + 开放品牌词表命中的品牌。没有任何品牌被提及时，份额为空。
 - 正文为空的回答不进提及、引用及情感分母；AIO 返回成功但未触发概览时，仍算采集有效。
 - `kpis.official_share`（引用份额）= 有效回答中指向目标品牌官网的引用次数 ÷ 同切片全部引用次数，分子分母都不去重；`sources.types`（来源类别）、`sources.domains`、`sources.pages`、`sources.official_pages` 的份额与它同分母、同样不去重。
 - `kpis.official_citation_rate`（官网引用率）= 至少引用一次官网的有效回答数 ÷ 有效回答数；`official_citation_counts` 以 `分子/分母` 给出，无回答时为 `—` 与 `0/0`。按回答计票，与 `official_share`（按次数）和 `linked_mention_rate`（分母是被提及的回答）都不同。只供统计与下游读取，`render_report.slim_for_html` 会剥掉，不进售前 HTML。

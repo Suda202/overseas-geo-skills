@@ -22,12 +22,26 @@ def test_pipeline_resume_after_collection_changes(tmp_path):
            '--questions', tmp_path / 'q.csv', '--case', case, '--lexicon', tmp_path / 'lex.json',
            '--out-dir', out, '--regions', 'US', '--repeats', '2',
            '--allow-missing-sentiment', 'offline fixture')
+    # 词表还没调研：采集补齐前先停在采集缺次；补齐后停在 1b 词表调研
     result = run(*cmd)
     assert result.returncode == 3 and '1/2 次' in result.stdout, result.stdout + result.stderr
     assert not (out / 'crawl-integrity.json').exists()
 
     for p in collect.glob('scraper.*/*/*.json'):
         shutil.copyfile(p, p.with_name(f'{p.stem}-r2.json'))
+    result = run(*cmd)
+    assert result.returncode == 3 and '没调研' in result.stdout, result.stdout + result.stderr
+    todo = out / 'lexicon-research' / 'lexicon-research-todo.jsonl'
+    names = [json.loads(x)['name'] for x in todo.read_text().splitlines()]
+    assert names == ['Zen Leaf', 'Kiro Tea'], names
+    done = out / 'lexicon-research' / 'lexicon-research'
+    done.mkdir()
+    (done / 'batch-001.jsonl').write_text('\n'.join(json.dumps(
+        {'name': n, 'aliases': [], 'official_domains': [], 'evidence': [f'https://example.org/{i}']})
+        for i, n in enumerate(names)))
+    merged = run(sys.executable, SCRIPTS.parents[1] / 'geo-metrics' / 'scripts' / 'research_lexicon.py',
+                 'merge', '--lexicon', tmp_path / 'lex.json', '--out', out / 'lexicon-research')
+    assert merged.returncode == 0, merged.stdout + merged.stderr
     result = run(*cmd)
     assert result.returncode == 3 and '译文未齐' in result.stdout, result.stdout + result.stderr
     passed = out / 'crawl-integrity.passed'

@@ -114,13 +114,13 @@
         });
         a.c.forEach(function (c) { cites += 1; if (c[0] >= 0) own[c[0]] += 1; });
       });
-      var total = counts.reduce(function (s, v) { return s + v; }, 0);
+      var brandedAnswers = vis.filter(function (a) { return a.m.length > 0; }).length;
       return OBJ.map(function (o, i) {
         return {
           index: i, role: o.role, name: o.name, domain: o.domain,
           topics: o.topics || [],
           mention_rate: vis.length ? counts[i] / vis.length : null,
-          share_of_voice: total ? counts[i] / total : null,
+          share_of_voice: brandedAnswers ? counts[i] / brandedAnswers : null,
           average_rank: ranks[i].length ? ranks[i].reduce(function (s, v) { return s + v; }, 0) / ranks[i].length : null,
           citation_share: cites ? own[i] / cites : null
         };
@@ -450,7 +450,7 @@
           neg_rate: pos + neg ? rateText(neg, pos) : "—" },
         claims: { pos: groups("positive"), neg: groups("negative") },
         by_brand: byBrand,
-        matrix: { columns: ["正向率", "正向信号", "负向信号"], rows: matrixRows },
+        matrix: { columns: ["正向情感占比", "正向信号", "负向信号"], rows: matrixRows },
         theme_matrix: { themes: themes, brands: brands.slice(), matrix: matrix }
       };
     }
@@ -495,20 +495,20 @@
         if (valid.length) {
           var counts = OBJ.map(function () { return 0; }), rankSum = OBJ.map(function () { return 0; }), rankN = OBJ.map(function () { return 0; });
           var own = OBJ.map(function () { return 0; }), cited = OBJ.map(function () { return 0; });
-          var citeTotal = 0, totalMentions = 0, targetRanks = [];
+          var citeTotal = 0, brandedAnswers = 0, targetRanks = [];
           valid.forEach(function (a) {
+            if (a.m.length) brandedAnswers += 1;
             var owners = {};
             a.c.forEach(function (c) { citeTotal += 1; if (c[0] >= 0) { own[c[0]] += 1; owners[c[0]] = 1; } });
             Object.keys(owners).forEach(function (i) { cited[i] += 1; });
             a.m.forEach(function (x) {
               counts[x[0]] += 1;
-              totalMentions += 1;
               if (x[1]) { rankSum[x[0]] += x[1]; rankN[x[0]] += 1; }
               if (x[0] === TARGET) targetRanks.push(x[1]);
             });
           });
           row.mention_rate = fmtPct(counts[TARGET] / valid.length);
-          row.share = totalMentions ? fmtPct(counts[TARGET] / totalMentions) : "—";
+          row.share = brandedAnswers ? fmtPct(counts[TARGET] / brandedAnswers) : "—";
           row.citation_share = citeTotal ? fmtPct(own[TARGET] / citeTotal) : "—";
           row.citation_rate = fmtPct(cited[TARGET] / valid.length);
           row.mentioned = counts[TARGET] > 0;
@@ -521,7 +521,7 @@
           }
           row.brands = OBJ.map(function (o, i) {
             return { name: o.name, role: o.role, mention_count: counts[i], mention_rate: counts[i] / valid.length,
-              share_of_voice: totalMentions ? counts[i] / totalMentions : null,
+              share_of_voice: brandedAnswers ? counts[i] / brandedAnswers : null,
               average_rank: rankN[i] ? rankSum[i] / rankN[i] : null,
               citation_share: citeTotal ? own[i] / citeTotal : null, citation_rate: cited[i] / valid.length };
           });

@@ -1588,7 +1588,7 @@ def build_meta(case, rows, config, topics, regions, lexicon_status, collect_dir,
         },
         "methodology": {
             "visibility_scope": "所选切片中全部意图类型的有效回答",
-            "share_of_voice_denominator": "有效回答中各纳入对象提及次数之和",
+            "share_of_voice_denominator": "提及至少一个纳入品牌的有效提及类回答数（每条只计一次）",
             "citation_scope": "所选切片中全部有效回答的引用记录",
             "region_dimension": "按 (region, platform, topic) 切片分别计算；全平台/全主题切片为池化口径",
             "configured_competitors": "以客户确认版 Case 为准："

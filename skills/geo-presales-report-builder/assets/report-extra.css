@@ -325,14 +325,15 @@
   text-align: left;
 }
 
-/* Theme × 品牌 矩阵单元格：正向绿、负向红，无数据也用黑色（不灰） */
+/* Theme × 品牌 矩阵单元格：显示正向情感占比，档位颜色与情感总览条一致，无数据用黑色 */
 .theme-matrix td.theme-cell {
-  font: 500 12px/1.3 var(--sans);
+  font: 600 12px/1.3 var(--mono); font-variant-numeric: tabular-nums;
   padding: 8px 10px; text-align: center;
 }
-.theme-matrix td.theme-cell.dir-pos { color: #2a7d5a; }
-.theme-matrix td.theme-cell.dir-neg { color: #b04a4a; }
-.theme-matrix td.theme-cell.dir-none { color: var(--ink); }
+.theme-matrix td.theme-cell.rate-good { color: #2a7d5a; }
+.theme-matrix td.theme-cell.rate-mid { color: #7d6a45; }
+.theme-matrix td.theme-cell.rate-bad { color: #b04a4a; }
+.theme-matrix td.theme-cell.rate-none { color: var(--ink); }
 /* 最后一行不要底线 */
 .theme-matrix tbody tr:last-child td,
 .theme-matrix tbody tr:last-child th { border-bottom: 0; }
@@ -597,7 +598,11 @@ hr.answer-rule {
 .info:hover::after,.info:focus-visible::after,.info.open::after{content:none!important;display:none!important}
 .float-tip{position:fixed;z-index:200;max-width:280px;padding:10px 12px;background:var(--ink);color:var(--paper);border-radius:10px;font:12px/1.6 var(--sans);letter-spacing:0;text-align:left;white-space:normal;box-shadow:0 10px 26px rgba(30,27,23,.28);pointer-events:none}
 
-/* 引用模块：引用份额 + 引用率（参照现行基线报告样稿，2026-11-07） */
+/* 引用模块：两列各自按内容排版，短卡片不随另一列拉伸。 */
+#sources .source-cards{align-items:start;gap:20px}
+.source-card-column{display:grid;gap:20px;min-width:0}
+#sourceTypes{gap:0}
+#sourcePages{grid-template-columns:minmax(0,1fr)}
 .hb-src{display:grid;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2);font-size:13px}
 .hb-src:last-child{border-bottom:0}
 .hb-src-head{padding:0 0 8px;border-bottom:1px solid var(--line);color:var(--quiet);font:800 10px/1.4 var(--mono);letter-spacing:.08em}
@@ -607,6 +612,9 @@ hr.answer-rule {
 .hb-src-domain{grid-template-columns:18px minmax(0,1fr) 72px 56px 56px}
 /* 域名表头第 2 列是「域名」，左对齐（首列是展开按钮位，2026-12-11）；子域行 hidden 要压过 .hb-src 的 grid */
 .hb-src-domain.hb-src-head span:nth-child(2){text-align:left}
+/* 当前页没有子域可展开时，域名和图标贴齐表格左边。 */
+#sourceDomains:not(:has(.host-toggle)) .hb-src-domain{grid-template-columns:minmax(0,1fr) 72px 56px 56px}
+#sourceDomains:not(:has(.host-toggle)) .hb-src-domain>:first-child{display:none}
 .hb-src[hidden]{display:none}
 .host-toggle{width:18px;height:18px;padding:0;border:0;background:none;color:var(--muted,#8a8f98);font-size:10px;line-height:18px;text-align:left;cursor:pointer}
 .host-toggle:hover{color:var(--fg,#1f2329)}
@@ -623,6 +631,18 @@ hr.answer-rule {
 .hb-src a.domain-link,.hb-src a.page-url-link{color:inherit;text-decoration:none;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .hb-src a.page-url-link{display:block;white-space:nowrap}
 .hb-src a.domain-link:hover,.hb-src a.page-url-link:hover{text-decoration:underline}
+@media(max-width:480px){
+  .hb-src-domain{grid-template-columns:18px minmax(0,1fr) 56px 56px}
+  .hb-src-domain>:nth-child(2){grid-column:2/-1}
+  .hb-src-domain>:nth-child(3){grid-column:2;text-align:left;justify-self:start}
+  #sourceDomains:not(:has(.host-toggle)) .hb-src-domain{grid-template-columns:minmax(0,1fr) 56px 56px}
+  #sourceDomains:not(:has(.host-toggle)) .hb-src-domain>:nth-child(2){grid-column:1/-1}
+  #sourceDomains:not(:has(.host-toggle)) .hb-src-domain>:nth-child(3){grid-column:1}
+  .hb-src-page{grid-template-columns:minmax(0,1fr) repeat(3,auto)}
+  .hb-src-page>:first-child{grid-column:1/-1}
+  .hb-src-page>.cat-tag{justify-self:start}
+  .hb-src-page.hb-src-head>:nth-child(2){text-align:left}
+}
 #sources .source-head.with-cat{display:none}
 .hb-scope{display:block;margin-top:4px;font-size:12px;font-weight:400;color:var(--quiet)}
 

@@ -154,7 +154,7 @@ def visibility_answers(config: dict, valid_answers: list[dict]) -> list[dict]:
 def question_object_stats(valid_answers: list[dict], objects: list[dict]) -> list[dict]:
     """一道题（或任意一小组回答）里每个纳入对象的读数，不按意图筛样本，逐题明细用。
 
-    提及率 = 提及该对象的回答 ÷ 有效回答；声量 = 该对象提及回答数 ÷ 全部对象提及回答数之和；
+    提及率 = 提及该对象的回答 ÷ 有效回答；声量 = 该对象提及回答数 ÷ 提及任一纳入品牌的回答数；
     平均位置只算有名次的提及；引用份额 = 指向该对象官网的引用次数 ÷ 全部引用次数（未去重）；
     引用率 = 正文至少引用一次该对象官网的回答 ÷ 有效回答。
     """
@@ -165,6 +165,8 @@ def question_object_stats(valid_answers: list[dict], objects: list[dict]) -> lis
     own_cites: Counter = Counter()
     cited_answers: Counter = Counter()
     citation_total = 0
+    object_ids = {obj["object_id"] for obj in objects}
+    branded_answers = 0
     for answer in valid_answers:
         citation_total += len(answer["citations"])
         owners = set()
@@ -175,13 +177,14 @@ def question_object_stats(valid_answers: list[dict], objects: list[dict]) -> lis
                 owners.add(owner)
         for owner in owners:
             cited_answers[owner] += 1
-        for item in answer["objects"]:
-            if item["mentioned"]:
-                counts[item["object_id"]] += 1
-                if item.get("report_rank"):
-                    rank_sum[item["object_id"]] += item["report_rank"]
-                    rank_n[item["object_id"]] += 1
-    total_mentions = sum(counts.values())
+        mentioned = [item for item in answer["objects"]
+                     if item["mentioned"] and item["object_id"] in object_ids]
+        branded_answers += bool(mentioned)
+        for item in mentioned:
+            counts[item["object_id"]] += 1
+            if item.get("report_rank"):
+                rank_sum[item["object_id"]] += item["report_rank"]
+                rank_n[item["object_id"]] += 1
     return [
         {
             "object_id": obj["object_id"],
@@ -189,7 +192,7 @@ def question_object_stats(valid_answers: list[dict], objects: list[dict]) -> lis
             "role": obj["role"],
             "mention_count": counts[obj["object_id"]],
             "mention_rate": counts[obj["object_id"]] / n if n else None,
-            "share_of_voice": counts[obj["object_id"]] / total_mentions if total_mentions else None,
+            "share_of_voice": counts[obj["object_id"]] / branded_answers if branded_answers else None,
             "average_rank": rank_sum[obj["object_id"]] / rank_n[obj["object_id"]] if rank_n[obj["object_id"]] else None,
             "citation_share": own_cites[obj["object_id"]] / citation_total if citation_total else None,
             "citation_rate": cited_answers[obj["object_id"]] / n if n else None,
@@ -211,17 +214,18 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
     mention_values = {}
     rank_values = {}
     mention_counts = {}
+    mentioned_ids = set()
     for obj in all_objects(config):
         included = [answer for answer in discovery if _object(answer, obj["object_id"])["mentioned"]]
         mention_counts[obj["object_id"]] = len(included)
         mention_values[obj["object_id"]] = _percent(len(included), len(discovery))
         mention_values[obj["object_id"]]["included_answer_ids"] = [item["answer_id"] for item in included]
+        mentioned_ids.update(mention_values[obj["object_id"]]["included_answer_ids"])
         ranks = [_object(answer, obj["object_id"])["report_rank"] for answer in included]
         rank_values[obj["object_id"]] = _average(ranks)
         rank_values[obj["object_id"]]["included_answer_ids"] = [item["answer_id"] for item in included]
 
-    total_mentions = sum(mention_counts.values())
-    voice_values = {object_id: _percent(count, total_mentions) for object_id, count in mention_counts.items()}
+    voice_values = {object_id: _percent(count, len(mentioned_ids)) for object_id, count in mention_counts.items()}
     linked_values = {}
     for obj in all_objects(config):
         object_id = obj["object_id"]
@@ -489,7 +493,7 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
             "sample_policy": config["sample_policy"],
             "rank_policy": config["rank_policy"],
             "visibility_scope": "diagnostic_intents contains discovery; non-Discovery excluded even when another visibility-processing flag exists",
-            "share_of_voice_denominator": "有效 Discovery 回答中各已配置对象提及次数之和",
+            "share_of_voice_denominator": "提及至少一个纳入品牌的有效提及类回答数（每条只计一次）",
             "sentiment_scope": "all analysis_type=sentiment records; no diagnostic_intent filter (legacy explicit sentiment scopes only when analysis_type is absent)",
             "positive_sentiment_denominator": "有效 Sentiment 回答中已完成判断的目标品牌正向与负向评价之和；排除中性",
             "citation_scope": "same answers as visibility metrics" if config.get("citation_scope") == "visibility" else "all valid answers",

@@ -355,7 +355,7 @@ def cmd_compute(args: argparse.Namespace) -> None:
     negative = set(labels.get("negative", []))
     all_brands = {u.get("brand") for u in units if u.get("brand")}
     if len(all_brands) > 1 and not args.brand:
-        print(f"警告：本单元集含 {len(all_brands)} 个品牌，正向率将把各品牌混算；"
+        print(f"警告：本单元集含 {len(all_brands)} 个品牌，正向情感占比将把各品牌混算；"
               f"分品牌指标请用 --brand 逐个运行", file=sys.stderr)
 
     overlap = positive & negative
@@ -379,7 +379,7 @@ def cmd_compute(args: argparse.Namespace) -> None:
     p, g = len(positive), len(negative)
     denom = p + g
     if denom == 0:
-        raise SystemExit("没有任何正负句；无法计算正向率（0/0 属于无样本，须如实报告）")
+        raise SystemExit("没有任何正负句；无法计算正向情感占比（0/0 属于无样本，须如实报告）")
 
     # 键必须含 region 与 repeat：采集按 scraper.<platform>/<REGION>/NNNN.json 分层，
     # idx 是区域内编号，同一平台的港/新同题回答 idx 相同；重复采样还需区分 repeat。
@@ -389,7 +389,7 @@ def cmd_compute(args: argparse.Namespace) -> None:
     print(f"  提到品牌的回答 {meta.get('mentioned_answers', '?')} 条")
     print(f"  含正负句的回答 {len(docs_with_pg)} 条")
     print(f"提取出的正负句 {denom} 句（正 {p} / 负 {g}）")
-    print(f"\n正向率 = {p}/{denom} = {p / denom * 100:.1f}%")
+    print(f"\n正向情感占比 = {p}/{denom} = {p / denom * 100:.1f}%")
     print(f"负面率 = {g}/{denom} = {g / denom * 100:.1f}%")
 
     def breakdown(key: str, title: str) -> dict:
@@ -402,7 +402,7 @@ def cmd_compute(args: argparse.Namespace) -> None:
             d = counter["P"] + counter["G"]
             rate = counter["P"] / d if d else None
             result[name] = {"P": counter["P"], "G": counter["G"], "positive_rate": rate}
-            print(f"  {name:<12} 正={counter['P']:<3} 负={counter['G']:<3} 正向率={rate * 100:.1f}%")
+            print(f"  {name:<12} 正={counter['P']:<3} 负={counter['G']:<3} 正向情感占比={rate * 100:.1f}%")
         return result
 
     by_intent = breakdown("intent", "按 Intent")

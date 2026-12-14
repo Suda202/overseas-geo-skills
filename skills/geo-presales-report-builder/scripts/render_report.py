@@ -67,7 +67,7 @@ def sections_for(meta: dict) -> list[tuple[str, str, str, str]]:
 KPI_TIPS = [
     ("提及率", "提到监测对象的回答 ÷ 有效回答。默认统计发现、替代类问题，筛选意图类型后按所选类型统计。"),
     ("提及率排名", "按提及率由高到低在当前品牌集合中的位置。"),
-    ("声量份额", "监测对象提及量 ÷ 全部纳入品牌的提及量之和。"),
+    ("声量份额", "提及监测对象的回答数 ÷ 提及至少一个纳入品牌的回答数。"),
     ("平均提及位置", "监测对象被提及时的平均位置。数值越小，表示位置越靠前。"),
     ("引用份额", "指向监测对象官网的引用记录数 ÷ 全部引用记录数。"),
     ("引用率", "正文至少引用一次监测对象官网的回答 ÷ 有效回答。"),
@@ -206,7 +206,7 @@ def build_body(meta: dict) -> str:
             )
             body.append(
                 '<div class="grid-2" style="gap:20px;margin-top:20px">'
-                + panel("声量份额", "competitionShare", "donut-panel")
+                + panel("声量份额", "competitionShare", "voice-share-panel")
                 + '<article class="panel average-rank-panel"><div class="panel-head"><h3>平均提及位置</h3></div>'
                 '<div class="panel-body"><div class="rankdots" id="competitionRank"></div></div></article>'
                 + "</div>"
@@ -260,7 +260,7 @@ def build_body(meta: dict) -> str:
         elif section_id == "sources":
             body.append('<div class="section-body">')
             body.append(
-                '<div class="grid-2" style="gap:20px">'
+                '<div class="grid-2 source-cards"><div class="source-card-column">'
                 + '<article class="panel"><div class="panel-head"><h3>官网引用页面</h3>' + share_badge + '</div>'
                 + '<div class="panel-body">'
                 + '<div class="page-list" id="officialPages">'
@@ -269,17 +269,13 @@ def build_body(meta: dict) -> str:
                 + '<div class="pagination" id="officialPagesPager" aria-label="官网引用页面分页" hidden></div>'
                 + "</div></article>"
                 + '<article class="panel"><div class="panel-head"><h3>引用来源类别</h3></div>'
-                + '<div class="panel-body"><div class="bar-list source-type-list" id="sourceTypes"></div></div></article>'
-                + "</div>"
-            )
-            body.append(
-                '<div class="grid-2" style="gap:20px;margin-top:20px">'
+                + '<div class="panel-body"><div class="bar-list source-type-list" id="sourceTypes"></div></div></article></div><div class="source-card-column">'
                 + '<article class="panel"><div class="panel-head"><h3>热门引用域名</h3></div>'
                 + '<div class="panel-body">'
                 + '<div class="source-head with-cat"><span>域名</span><span>类别</span><span>引用份额</span></div>'
                 + '<div class="domain-list" id="sourceDomains"></div>'
                 + '<div class="pagination" id="sourceDomainsPager" aria-label="引用域名分页" hidden></div>'
-                + "</div></article>"
+                + '</div></article>'
                 + '<article class="panel"><div class="panel-head"><h3>热门引用页面</h3></div>'
                 + '<div class="panel-body">'
                 + '<div class="page-list has-mention cat" id="sourcePages">'

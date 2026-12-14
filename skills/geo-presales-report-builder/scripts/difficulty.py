@@ -45,7 +45,7 @@ PARAMS = {
     "min_valid": 7,          # 有效回答少于此数只算预判（正式基线每格 7 次）
     "no_brand": 0.20,        # 同类品牌（含本品）出现的回答占比低于此值：品类错位，判高（与障碍读数 category_min 同值）
     "fixed_leader": 0.80,    # 领先竞品出现在 ≥80% 的回答里（Indig：5 道题里至少 4 道）……
-    "sov_lead": 0.05,        # ……且声量份额领先第二名 ≥5 个百分点，算「头部固定」
+    "sov_lead": 0.05,        # ……且同类品牌提及次数占比领先第二名 ≥5 个百分点，算「头部固定」
     "has_leader": 0.50,      # 领先竞品出现在 ≥50% 的回答里，算「有领先者」
     "lead_close": 0.05,      # 现状：本品提及率 ≥20% 且不落后领先竞品超过 5 个点，标「已领先」，不进建议先做（Indig 领先差距口径）
     "in_pool": 0.20,         # 「已领先」还要求本品提及率至少此值
@@ -91,7 +91,7 @@ def load_changeability(path: Path | None) -> dict:
 
 
 def competition(answers: list, target: str, same: set) -> dict:
-    """一组回答的竞争读数：领先竞品、出现率、声量份额、每答列几家。"""
+    """一组回答的竞争读数：领先竞品、出现率、同类品牌提及次数占比、每答列几家。"""
     n = len(answers)
     per_answer = [[b for b in a["brands"] if b in same] for a in answers]
     named_any = sum(1 for bs in per_answer if bs)
@@ -310,9 +310,9 @@ def main(argv=None) -> int:
         else:
             pat = "未定"
         if fixed:
-            lead_txt = f"{'、'.join(fixed)} 在 ≥80% 的题里都出现；声量份额第一领先第二 {pct(lead_gap)}"
+            lead_txt = f"{'、'.join(fixed)} 在 ≥80% 的题里都出现；同类品牌提及次数占比第一领先第二 {pct(lead_gap)}"
         elif leader:
-            lead_txt = f"提及最多的 {leader} 在 {cover}/{n_q} 道题里出现；声量份额第一领先第二 {pct(lead_gap)}"
+            lead_txt = f"提及最多的 {leader} 在 {cover}/{n_q} 道题里出现；同类品牌提及次数占比第一领先第二 {pct(lead_gap)}"
         else:
             lead_txt = "没有竞品在任何一道题里过半出现"
 

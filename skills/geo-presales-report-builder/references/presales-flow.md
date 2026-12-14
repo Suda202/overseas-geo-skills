@@ -58,7 +58,7 @@ python3 scripts/run_pipeline.py \
 - 阶段 0 采集校验：阻断缺陷（审计退出码 2）是暂停点，修完采集重跑会重新检查（只有通过时才写 `crawl-integrity.passed`，有它才跳过）；警告（审计退出码 1）**不暂停**，逐条看过 `crawl-integrity.json`，需要降级口径的写进报告可用性说明。没传 `--target` 时审计用 Case 的「品牌」做目标品牌。
 - 题库主题是当地语言（泰语、阿拉伯语等）时，必须在 Case 写「主题映射」`{题库主题: 中文展示名}`，或传 `--topic-labels "题库主题=展示名,…"`，否则数据生成会报主题对不上。
 - **情感必出**（售前诊断与售后基线都是，Suda 2026-12-11）：不带 `--brands`/`--target` 时开跑前就暂停（`--allow-missing-sentiment "<理由>"` 才放行）；放行后报告不出情感模块（问题明细与抽屉也不出情感）。商品卡开关默认取题库 `config.shopping_cards`（`--case` 给 v8 题库时自动带入；给手写 Case.json 时在 Case 里写 `"商品卡": "开"` 或 `"关"`，没写按关并警告），命令行传了以命令行为准；开了还要采集里至少有一张带目录的商品卡，没有卡时写了开也不出。所有报告是同一个模板（Botslab G980H 预览），缺哪块数据就隐藏哪块，规则见 [render-spec.md](render-spec.md)「模块显隐」。
-- `--lexicon` 必填：声量份额与提及率排名的分母必须是全部纳入品牌（目标品牌 + 3 个配置竞品 + 开放词表命中），否则算出来的数不成立。换品类时还要传 `--brand-suffixes`，否则品牌名会带品类后缀。
+- `--lexicon` 必填：声量份额的分母判断和提及率排名都要识别全部纳入品牌（目标品牌 + 配置竞品 + 开放词表命中）。换品类时还要传 `--brand-suffixes`，否则品牌名会带品类后缀。
 
 ## 暂停点指挥表
 
@@ -72,6 +72,7 @@ python3 scripts/run_pipeline.py \
 | 阶段 -1 旧目录（无 manifest）清点缺格 | 用户 | 先确认题库和采集目录是同一批（题号取题库 `id` 列，空时按行序）；补采，或确实按现有数据出报告时加 `--allow-incomplete-collect "<理由>"` |
 | 阶段 0 采集校验阻断（审计退出码 2） | `geo-monitoring`（references/crawl-integrity.md） | 按缺陷目录逐条定位到平台和文件，修采集后重跑；确实降级口径出报告时加 `--allow-crawl-defects "<理由>"`，理由写进报告可用性说明。警告（退出码 1）不暂停，但同样要逐条看 |
 | 阶段 1 词表不存在 | 人工（Suda 或授权人） | 脚本已挖出候选 CSV，由人工冻结成 `brands[].name/aliases/type`。机器分不清品牌名和品类词，**这步不能自动化**；已有同品类冻结词表可直接复用。同时清点引用域名里的同品类厂商站补进词表（见 `geo-metrics` SKILL「品牌词表」），否则这些引用落「其他」 |
+| 阶段 1b 词表有品牌没调研 | 模型联网查、人工复核 | 按 `geo-metrics/references/lexicon-research.md` 查 `lexicon-research/lexicon-research-todo.jsonl` 里的品牌，结果写 `lexicon-research/batch-NNN.jsonl`，跑 `research_lexicon.py merge` 写回词表。每个品牌只查一次，之后复用；确实不查加 `--allow-lexicon-unresearched "<理由>"` |
 | 阶段 2 引用来源未判读超过 5% | 模型或人工判读 | 打开 `report-data.domain-candidates.json`，逐条读域名和页面标题，判成 media_review / ugc / institutional / press_release / other，写回 `geo-metrics/assets/domain-categories.json`；品牌官网改 Case 或词表。不能按关键词自动打标 |
 | 阶段 2 数据生成失败 | 本 skill（[report-data-contract.md](report-data-contract.md)） | 读数据接口契约排障；不要绕过 build_report_data 手写数据 |
 | 阶段 3b Claim 抽取 | `geo-metrics`（references/sentiment.md） | 按 Claim 层契约逐单元拆原子 Claim；拿不准的进 review-queue 交 Suda 裁决 |
