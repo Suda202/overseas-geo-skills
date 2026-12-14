@@ -27,7 +27,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 | 每个指标用哪批样本、对客户能叫什么名字 | [metric-scope-and-copy-contract.md](references/metric-scope-and-copy-contract.md) |
 | 开放品牌候选挖掘与词表查漏（人工收成词表） | `scripts/mine_brand_lexicon.py`；`--check` 有 A 档候选没收时退出码 1 |
 | 识别对账：按报告同一套识别列出词表内品牌的漏判候选（近似拼写、空格变体）和误判候选（标准名带大写、命中全是小写），出 summary.json / candidates.csv / report.md 给人复核 | `scripts/reconcile_brand_recognition.py` |
-| 品牌情感：抽句子、拆原子 Claim、两趟聚类（Claim → Attribute → Theme）、回装、算正向情感占比（按品牌、平台、属性、主题） | 正向占比计算只在 `scripts/geo_presales_core/sentiment.py`（Claim 信号去重、正向 ÷（正向 + 负向）、跨平台等权），`sentiment_sentences.py claims-metrics` 和报告接入 `attach_sentiment.py` 都调它；流程脚本 `scripts/sentiment_sentences.py`；做法见 [sentiment.md](references/sentiment.md)，结构和统计口径见 [claim-layer-contract.md](references/claim-layer-contract.md)，正负怎么判见 [judgment-rules.md](references/judgment-rules.md) |
+| 品牌情感：抽句子、拆原子 Claim、两趟聚类（Claim → Attribute → Theme）、回装、算正向情感占比（按品牌、平台、属性、主题） | 情感计数和占比只在 `scripts/geo_presales_core/sentiment.py`（Claim 信号去重、正向 ÷（正向 + 负向）、跨平台等权、主题 × 品牌矩阵 `theme_brand_matrix`、逐题正负计数 `question_signal_counts`），`sentiment_sentences.py claims-metrics` 和报告接入 `attach_sentiment.py` 都调它，报告侧只装字段不自己数；流程脚本 `scripts/sentiment_sentences.py`；做法见 [sentiment.md](references/sentiment.md)，结构和统计口径见 [claim-layer-contract.md](references/claim-layer-contract.md)，正负怎么判见 [judgment-rules.md](references/judgment-rules.md) |
 
 情感里拆 Claim 和两趟聚类是语义判断，由模型按 [sentiment.md](references/sentiment.md) 做，拿不准的交人裁决；抽句子、回装和统计由脚本做。组装和渲染报告归 `geo-presales-report-builder`（本地出售前 HTML 报告也从它进，全链路见它的 references/presales-flow.md）和 `geo-monitoring` 的基线报告。
 
@@ -59,7 +59,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 
 ## 谁在调用
 
-- `geo-presales-report-builder`：`build_report_data.py`（默认读本 skill 的 `assets/domain-categories.json`）、`verify_report_data.py`、`run_pipeline.py`（词表挖掘、域名门禁、情感阶段）、`attach_sentiment.py`（正向占比调 `geo_presales_core/sentiment.py`）；引用域名补判走本 skill 的脚本
+- `geo-presales-report-builder`：`build_report_data.py`（默认读本 skill 的 `assets/domain-categories.json`）、`verify_report_data.py`、`run_pipeline.py`（词表挖掘、域名门禁、情感阶段）、`attach_sentiment.py`（情感计数、占比、主题矩阵、逐题计数都调 `geo_presales_core/sentiment.py`）；引用域名补判走本 skill 的脚本
 - `geo-presales-report-builder` 的 `prepare_baseline.py`（售后基线报告的输入准备，核对共享域名缓存 `sources._known_type`）
 - `geo-monitoring`：`changeability_domains.py`（题库与试跑目录读法来自 `runs.py`，引用抽取来自 `citations.py`，不再经由售前报告的 `build_report_data`）；基线报告的情感走 `sentiment_sentences.py`；临时引用统计用本 skill 的 `citation_sources.py`，品牌计数用本 skill 的 `trial_brand_count.py`
 - `geo-presales-report-builder` 的缺口诊断：`layer_readings.py`、`page_gap.py`、`label_batches.py`（品牌计数、引用抽取、正文字段）、`diagnose.py`（来源类型调 `classify_source`）

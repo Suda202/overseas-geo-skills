@@ -555,3 +555,57 @@ class ClaimLayerTests(unittest.TestCase):
         m = json.load(open(metrics_path))["by_brand"]["A"]
         self.assertEqual(2, m["platforms_with_signal"])
         self.assertEqual("33.3%", m["pos_rate_cross_platform"])  # (66.7+0)/2
+
+
+class CoreAggregationTests(unittest.TestCase):
+    """core sentiment.py 的主题矩阵与逐题计数（2026-12-14 从报告侧 attach_sentiment.py 挪来）。"""
+
+    @staticmethod
+    def core():
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        from geo_presales_core import sentiment
+        return sentiment
+
+    @staticmethod
+    def claims():
+        base = {"region": "US", "platform": "chatgpt", "idx": 1, "repeat": 1, "question_id": "0001"}
+        return [
+            dict(base, brand="A", claim="no install", attribute="Easy install", theme="Install", sentiment="positive"),
+            dict(base, brand="A", claim="no install ", attribute="Easy install", theme="Install", sentiment="positive"),
+            dict(base, brand="A", claim="zero pipes", attribute="Easy install", theme="Install", sentiment="positive"),
+            dict(base, brand="A", claim="pricey", attribute="Expensive", theme="Price", sentiment="negative"),
+            dict(base, brand="B", claim="cheap", attribute="Affordable", theme="Price", sentiment="positive"),
+            dict(base, platform="gemini", idx=2, brand="A", claim="no install", attribute="Easy install",
+                 theme="Install", sentiment="negative"),
+            dict(base, region="SG", idx=3, question_id="0002", brand="A", claim="neutral",
+                 attribute="Other", theme="Price", sentiment="neutral"),
+        ]
+
+    def test_theme_matrix_dedupes_and_picks_top_attribute(self):
+        m = self.core().theme_brand_matrix(self.claims(), ["A", "B"])
+        self.assertEqual(["Install", "Price"], m["themes"])
+        cell = m["matrix"]["Install"]["A"]
+        # 回答 1 内 "no install" 重复只计 1 次 + "zero pipes" → 正 2；gemini 回答 → 负 1
+        self.assertEqual((2, 1), (cell["pos"], cell["neg"]))
+        self.assertEqual(("Easy install", "pos", "66.7%"), (cell["top_attribute"], cell["top_dir"], cell["rate"]))
+        self.assertEqual("—", m["matrix"]["Install"]["B"]["rate"])
+        self.assertEqual("", m["matrix"]["Install"]["B"]["top_attribute"])
+        self.assertEqual(("Affordable", "pos"), (m["matrix"]["Price"]["B"]["top_attribute"],
+                                                 m["matrix"]["Price"]["B"]["top_dir"]))
+
+    def test_question_counts_pool_each_granularity(self):
+        c = self.core().question_signal_counts(self.claims(), ["A", "B"])
+        a = c["A"]
+        self.assertEqual([2, 1], a[("US", "chatgpt", "0001")])
+        self.assertEqual([0, 1], a[("US", "gemini", "0001")])
+        self.assertEqual([2, 2], a[("US", "", "0001")])
+        self.assertEqual([2, 1], a[("", "chatgpt", "0001")])
+        self.assertEqual([2, 2], a[("", "", "0001")])
+        # 中性不计、不出 key
+        self.assertNotIn(("SG", "", "0002"), a)
+        self.assertEqual([1, 0], c["B"][("", "", "0001")])
+        self.assertEqual(["A", "B"], list(c))
+
+
+if __name__ == "__main__":
+    unittest.main()

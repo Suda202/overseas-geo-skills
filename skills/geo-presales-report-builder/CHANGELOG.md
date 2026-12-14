@@ -2,6 +2,12 @@
 
 2026-12-10 以前的条目是从 SKILL 正文里拆出来的决策记录，不是逐版发布记录。SKILL.md 只写现行规则；某条规则是谁在哪天定的、取代了什么，查这里。
 
+## 2026-12-14 情感计数挪进 geo-metrics、删句级路径（3.1.0，Suda）
+
+- 现行规则：情感的所有计数和占比（Claim 信号去重、正向占比、跨平台等权、主题 × 品牌矩阵、明细列与品牌对比的逐题正负数）都在 geo-metrics `geo_presales_core/sentiment.py`（新增 `theme_brand_matrix`、`question_signal_counts`，geo-metrics 1.8.0）。`attach_sentiment.py` 只把结果装进切片、明细、抽屉和 facts，不自己数。
+- 删除句级降级路径：`prep_sentiment_handoff.py`、它的测试、`references/sentiment-handoff-contract.md`，以及 `attach_sentiment.py` 的 `--units`、`--labels-dir`、`--theme-keywords` 参数和净水器主题词表；`--claims` 改必填。`run_pipeline.py` 去掉 `--theme-keywords`。最后一份句级产物是 Bewinch 2026-09-20，之后的报告都走 Claim 层。
+- 验证：Zhiqinghe、IOTCOMM、FuninVR、DataOceanAI 四份已有报告改前改后各跑一次 `attach_sentiment.py`，`report-data.json` 逐字节一致；`check_engine_parity.js` 输出改前改后相同。
+
 ## 2026-12-14 并入 geo-gap-diagnosis（3.0.0，Suda）
 
 - 现行规则：缺口诊断（七层读数、推荐状态与品牌事实错误标注、页面缺口、优化机会表、竞争难度与优化难度、报告「诊断与行动」材料与核对）归本 skill。入口 `references/gap-diagnosis.md`；脚本并进 `scripts/`；自检并进 `evals/`（`e2e_gap_diagnosis.py`、`e2e_diagnosis_materials.py`）。两份 reference 改了名，避免重名：`output-contract.md`→`diagnosis-output-contract.md`，`gap-cause-action-table.md`→`diagnosis-gap-cause-action-table.md`。不出报告、只要售后优化机会表时也从本 skill 进。

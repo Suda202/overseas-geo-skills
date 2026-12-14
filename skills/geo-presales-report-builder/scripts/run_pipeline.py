@@ -362,10 +362,8 @@ def stage_sentiment(args, out: Path) -> None:
          "--brands", args.brands, "--out-metrics", metrics_file], args.dry_run, "3h Claim 统计")
 
     run([sys.executable, HERE / "attach_sentiment.py",
-         "--report", out / "report-data.json", "--units", units,
-         "--labels-dir", out / "sentiment-batches", "--brands", args.brands,
+         "--report", out / "report-data.json", "--brands", args.brands,
          "--target", args.target, "--claims", claims_file,
-         *(["--theme-keywords", args.theme_keywords] if args.theme_keywords else []),
          "--out", out / "report-data.json"], args.dry_run, "3i 情感接入")
 
 
@@ -523,8 +521,6 @@ def main() -> int:
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--brands", help="展示品牌(含目标),与词表标准名一致;情感必出,必填(确实不出用 --allow-missing-sentiment)")
     parser.add_argument("--target", help="目标品牌标准名")
-    parser.add_argument("--theme-keywords", type=Path,
-                        help="主题关键词表 JSON;换品类必传,否则主题矩阵落空")
     parser.add_argument("--sku-map", help="本品 SKU 归并表 JSON（见 build_report_data --sku-map）")
     parser.add_argument("--shopping-cards", choices=["开", "关", ""], default="",
                         help="商品卡开关;留空默认关,传开才出(且本次采集至少有一张带目录的商品卡)")

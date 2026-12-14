@@ -1030,7 +1030,7 @@ def build_slice(region: str, platform: str, topic: str, config: dict, bank: dict
             values["mention"].append(pct_num(peer.get("mention_rate")))
             values["share"].append(pct_num(peer.get("share_of_voice")))
             values["rank"].append(round1(peer.get("average_rank")))
-            values["sent"].append(None)  # 句级情感判读待补
+            values["sent"].append(None)  # 情感判读待 attach_sentiment 接入
             values["official"].append(pct_num(peer.get("citation_share")))
         for metric, vals in values.items():
             matrix[metric].append({"name": label, "target": object_id == "target",
@@ -1381,7 +1381,7 @@ def build_sources(metrics: dict, answers: list[dict],
 
 
 def build_sentiment(answers: list[dict]) -> dict:
-    """句级情感判读尚未接入：claims / matrix 出空，summary 计数为 0。"""
+    """情感判读尚未接入：claims / matrix 出空，summary 计数为 0（attach_sentiment.py 接入后覆盖）。"""
     labels: Counter = Counter()
     for answer in answers:
         if not is_valid(answer) or not is_sentiment_question(answer):
@@ -1576,7 +1576,7 @@ def build_meta(case, rows, config, topics, regions, lexicon_status, collect_dir,
         "run_id": RUN_ID,
         "source_collection": str(collect_dir),
         "sentiment_claims_status": "pending",
-        "sentiment_note": "句级情感判读（sentiment.claims / sentiment.matrix）尚无数据源，待接入后重算。",
+        "sentiment_note": "情感判读（sentiment.claims / sentiment.matrix）尚未接入，待 attach_sentiment.py 接入后重算。",
         "lexicon_status": lexicon_status,
         "lexicon_brands": lexicon_brands,
         "lexicon_uncertain": lexicon_uncertain,

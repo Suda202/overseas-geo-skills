@@ -49,7 +49,7 @@ python3 scripts/run_pipeline.py \
   --collect <采集目录> --questions <上传.csv> --case <v8 题库.json 或 Case.json> \
   --lexicon <品牌词表.json> --out-dir <输出目录> \
   --brands "目标,配置1,配置2,配置3" --target <目标品牌> --brand-name <品牌> \
-  --regions US [--theme-keywords <主题关键词.json>] [--brand-suffixes "Dash Cam"] [--dry-run]
+  --regions US [--brand-suffixes "Dash Cam"] [--dry-run]
 ```
 
 - `--case` 可以直接传 v8 题库 JSON，脚本会取其中的 `config.case_fields` 写成 `<输出目录>/case.json`。
@@ -58,7 +58,7 @@ python3 scripts/run_pipeline.py \
 - 阶段 0 采集校验：阻断缺陷（审计退出码 2）是暂停点，修完采集重跑会重新检查（只有通过时才写 `crawl-integrity.passed`，有它才跳过）；警告（审计退出码 1）**不暂停**，逐条看过 `crawl-integrity.json`，需要降级口径的写进报告可用性说明。没传 `--target` 时审计用 Case 的「品牌」做目标品牌。
 - 题库主题是当地语言（泰语、阿拉伯语等）时，必须在 Case 写「主题映射」`{题库主题: 中文展示名}`，或传 `--topic-labels "题库主题=展示名,…"`，否则数据生成会报主题对不上。
 - **情感必出**（售前诊断与售后基线都是，Suda 2026-12-11）：不带 `--brands`/`--target` 时开跑前就暂停（`--allow-missing-sentiment "<理由>"` 才放行）；放行后报告不出情感模块（问题明细与抽屉也不出情感）。商品卡开关默认取题库 `config.shopping_cards`（`--case` 给 v8 题库时自动带入；给手写 Case.json 时在 Case 里写 `"商品卡": "开"` 或 `"关"`，没写按关并警告），命令行传了以命令行为准；开了还要采集里至少有一张带目录的商品卡，没有卡时写了开也不出。所有报告是同一个模板（Botslab G980H 预览），缺哪块数据就隐藏哪块，规则见 [render-spec.md](render-spec.md)「模块显隐」。
-- `--lexicon` 必填：声量份额与提及率排名的分母必须是全部纳入品牌（目标品牌 + 3 个配置竞品 + 开放词表命中），否则算出来的数不成立。换品类时还要传 `--theme-keywords` 与 `--brand-suffixes`，否则主题矩阵落空，品牌名会带品类后缀。
+- `--lexicon` 必填：声量份额与提及率排名的分母必须是全部纳入品牌（目标品牌 + 3 个配置竞品 + 开放词表命中），否则算出来的数不成立。换品类时还要传 `--brand-suffixes`，否则品牌名会带品类后缀。
 
 ## 暂停点指挥表
 

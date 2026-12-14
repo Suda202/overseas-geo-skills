@@ -8,7 +8,9 @@ claims-metrics（sentiment_sentences.py）、售前报告和监测基线的情�
     同一 Attribute 下不同 claim 各计一次；跨回答分别计数；
   * 只认正向、负向两种方向，不设中性；
   * 正向占比 = 正向信号 ÷（正向 + 负向）；
-  * 跨平台先算各平台占比，再对有信号的平台等权平均，无信号平台不补 0。
+  * 跨平台先算各平台占比，再对有信号的平台等权平均，无信号平台不补 0；
+  * 主题 × 品牌矩阵（theme_brand_matrix）和逐题正负计数（question_signal_counts）也在这里数，
+    报告侧只负责装进切片（2026-12-14 从 attach_sentiment.py 挪来）。
 
 报告页面里的多选筛选在浏览器里现算（report-engine.js），用同一套规则，由 check_engine_parity.js 对账。
 """
@@ -91,3 +93,59 @@ def brand_signal_stats(signals: list[dict], brands: list[str]) -> dict:
                 key=lambda x: (x["theme"], x["sentiment"])),
         }
     return stats
+
+
+def theme_brand_matrix(claims: list[dict], brands: list[str]) -> dict:
+    """Theme × 品牌矩阵：每格是该主题下的正负信号数、正向占比，以及信号数最多的 Attribute 作代表描述。
+
+    主题顺序按 claims 里第一次出现；attribute → theme 是聚类 2 的全局映射（回装阶段保证唯一）。
+    claims 传切片内的全部 claim，信号去重在这里做。
+    """
+    per_brand_attr: dict[tuple, int] = {}
+    for c in claim_signals(claims, brands):
+        key = (c.get("brand"), c.get("attribute") or "", c.get("sentiment"))
+        per_brand_attr[key] = per_brand_attr.get(key, 0) + 1
+    themes: list[str] = []
+    attr_theme: dict = {}
+    for c in claims:
+        theme = c.get("theme")
+        if theme and theme not in themes:
+            themes.append(theme)
+        attr_theme[c.get("attribute")] = theme
+    matrix: dict[str, dict] = {theme: {} for theme in themes}
+    for theme in themes:
+        for brand in brands:
+            rows = [(a, s, v) for (b, a, s), v in per_brand_attr.items()
+                    if b == brand and attr_theme.get(a) == theme]
+            if not rows:
+                matrix[theme][brand] = {"pos": 0, "neg": 0, "top_attribute": "",
+                                        "top_count": 0, "top_dir": "", "rate": "—"}
+                continue
+            top = max(rows, key=lambda r: (r[2], r[0]))
+            pos = sum(v for _a, s, v in rows if s == "positive")
+            neg = sum(v for _a, s, v in rows if s == "negative")
+            matrix[theme][brand] = {
+                "pos": pos, "neg": neg,
+                "top_attribute": top[0], "top_count": top[2],
+                "top_dir": "pos" if top[1] == "positive" else "neg",
+                "rate": positive_share(pos, neg),
+            }
+    return {"themes": themes, "brands": list(brands), "matrix": matrix}
+
+
+def question_signal_counts(claims: list[dict], brands: list[str]) -> dict:
+    """逐题、逐品牌的正负信号数：{品牌: {(地区, 平台, 题号): [正, 负]}}。
+
+    同一题按四种粒度各记一份，留空的维度表示池化：(地区, 平台, 题号)、(地区, "", 题号)、
+    ("", 平台, 题号)、("", "", 题号)。平台是采集目录名，题号补零到 4 位。
+    品牌按第一次出现的顺序排；没有信号的品牌不出现。
+    """
+    out: dict[str, dict] = {}
+    for c in claim_signals(claims, brands):
+        region, platform = c.get("region", ""), c.get("platform", "")
+        qid = str(c.get("question_id") or "").zfill(4)
+        slot = 0 if c.get("sentiment") == "positive" else 1
+        table = out.setdefault(c.get("brand"), {})
+        for key in ((region, platform, qid), (region, "", qid), ("", platform, qid), ("", "", qid)):
+            table.setdefault(key, [0, 0])[slot] += 1
+    return out
