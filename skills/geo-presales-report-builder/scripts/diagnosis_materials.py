@@ -6,6 +6,9 @@
 
 只整理已有读数，不重新判品牌、不算指标口径（那是 geo-metrics / layer_readings 的事），也不下结论。
 
+本文件的 ``alias_regex`` 只用来数 fan-out 检索子查询里出现的品牌，口径与 geo-metrics 的回答提及识别不同
+（不做跨品牌消解、不区分大小写名单），不要把它当成可通过的口径实现，也不要因此改 core。
+
 输入：
     --readings         layer_readings.py 的输出目录（readings.json + answers.jsonl）
     --target-pattern   目标品牌在正文里的识别正则（不区分大小写）

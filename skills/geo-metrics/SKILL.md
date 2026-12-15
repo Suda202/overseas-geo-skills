@@ -1,6 +1,9 @@
 ---
 name: geo-metrics
 description: Owns every overseas GEO statistic rule and its single implementation — brand / competitor mention recognition (alias matching, case-sensitive aliases, cross-brand overlap resolution, the brand lexicon format and open-brand mining), answer-body cleaning before recognition (citation stripping, merchant columns), answer validity, citation URL normalization, the metric calculations and sample scopes for mention rate, share of voice, average position, citation share, official-site rate and shopping product cards, the comparison-prompt win rate (who the AI finally recommends in each head-to-head answer), and brand sentiment (extracting atomic Claims from answers, clustering them into Attributes and neutral Themes, computing positive-sentiment share per brand and platform). Use it when changing, checking or explaining how any of these is counted, when another skill needs to recognise brands or compute a metric, or when judging brand sentiment for a presales report or monitoring baseline. Do not use it to assemble or render a report (geo-presales-report-builder, presales and after-sales baseline alike), to collect answers or rule on crawl trustworthiness (geo-monitoring), or to write customer-facing conclusions.
+metadata:
+  author: Overseas GEO Project
+  version: "1.13.0"
 ---
 
 # GEO 统计口径与实现
@@ -73,7 +76,7 @@ description: Owns every overseas GEO statistic rule and its single implementatio
 
 ## 改动后的回归
 
-- 单元测试：`geo-presales-report-builder/tests`、`geo-metrics/tests`（情感、引用来源分类、域名自检、开放品牌官网推断）。core 的 `test_geo_presales.py` 随已退役的 report-editor 归档在 `90-历史归档/旧版与过程稿/退役skill/geo-presales-report-editor/scripts/tests/`，改动 core 指标时需要在那里手动跑：`cd` 到该目录后 `PYTHONPATH=<skills>/geo-metrics/scripts:.. python3 -m pytest -q test_geo_presales.py`（不带 PYTHONPATH 会 import 失败；2026-11-27 25 条通过）。
+- 单元测试：`geo-presales-report-builder/tests`、`geo-metrics/tests`（情感、引用来源分类、域名自检、开放品牌官网推断）。core 的 `test_geo_presales.py` 随已退役的 report-editor 归档在 `90-历史归档/旧版与过程稿/退役 skill/geo-presales-report-editor/scripts/tests/`；2026-12-14 删掉 `config.normalize_config` 后它已 import 失败、跑不起来，core 回归改以 `geo-metrics/tests` 和 `check_engine_parity.js` 为准。要恢复这份覆盖，先把归档测试的 import 修到与现行 core 一致。
 - 端到端：改 `mine_brand_lexicon.py` 或 `audit_lexicon_domains.py` 的挖掘、分档、拆分规则后跑 `python3 evals/e2e_lexicon_recall.py`（12 条用例，造数据、不联网），报告写到 `reports/lexicon-recall-e2e.md`；用例开头列了它防的十种失败方式。
 - 端到端：用三份现有客户数据（一份售前报告、两份监测基线）跑售前报告数据层、校验、情感抽取、基线报告、试跑计数，输出与改前逐项比对。脚本见项目根 `.snapshots/geo-metrics-20261110/run_ref.sh` 与 `compare.py`，读数有变化必须逐条说明原因。
 

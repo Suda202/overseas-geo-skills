@@ -7,6 +7,8 @@
 口径（geo-metrics/references/metric-scope-and-copy-contract.md）：
 - 引用计次：core `_citation_entries`，新格式按平台 cited_count，未去重。
 - 引用份额 = 各平台的（某来源被引次数 ÷ 全部引用次数）等权平均，只算有引用的平台；引用率 = 至少引用一次该来源的有效回答 ÷ 有效回答。
+- 域名集中度：按主题算前 5 个可注册域名的引用次数合计 ÷ 主题全部引用次数；主题引用不足 30 次
+  不算（`domain_concentration.insufficient`）。只作引用诊断卡的一句描述，不是独立指标。
 - 分类：core `sources.classify_source`（自有 > 竞品 > 内置表与共享缓存 > 未判读）。
 - 门禁：未判读引用超过 5% 时退出码 3，并在 --out 写 domain-candidates.json；判完写回
   geo-metrics/assets/domain-categories.json 后重跑，或用 --allow-unjudged-domains 写明理由放行。
@@ -205,6 +207,7 @@ def main(argv=None) -> int:
     per = defaultdict(lambda: {"answers": 0, "citations": 0, "own": 0, "own_answers": 0, "query": "", "topic": ""})
     prompt_total, prompt_own = defaultdict(Counter), defaultdict(Counter)
     topic_total, topic_own = defaultdict(Counter), defaultdict(Counter)
+    topic_dom = defaultdict(Counter)
     for q, platform, cs in answers:
         p = per[q["id"]]
         p["query"], p["topic"] = q["query"], q["topic"]
@@ -217,10 +220,23 @@ def main(argv=None) -> int:
         prompt_own[q["id"]][platform] += o
         topic_total[q["topic"] or "—"][platform] += len(cs)
         topic_own[q["topic"] or "—"][platform] += o
+        for c in cs:
+            if c["host"]:
+                topic_dom[q["topic"] or "—"][rdom(c)] += 1
     topics = defaultdict(lambda: [0, 0, 0, 0])
     for p in per.values():
         t = topics[p["topic"] or "—"]
         t[0] += p["answers"]; t[1] += p["citations"]; t[2] += p["own"]; t[3] += p["own_answers"]
+
+    MIN_CONCENTRATION_CITATIONS = 30
+
+    def domain_concentration(topic_key, citations):
+        if citations < MIN_CONCENTRATION_CITATIONS:
+            return {"citations": citations, "insufficient": True}
+        ranked = topic_dom[topic_key].most_common()
+        return {"citations": citations, "insufficient": False, "domains": len(ranked),
+                "top5_share": round(sum(n for _, n in ranked[:5]) / citations, 4),
+                "top1_domain": ranked[0][0], "top1_share": round(ranked[0][1] / citations, 4)}
 
     summary = {
         "answers": n_ans, "answers_with_citations": sum(1 for *_, cs in answers if cs), "citations": total,
@@ -237,7 +253,8 @@ def main(argv=None) -> int:
                      "rate": round(dom_ans[d] / n_ans, 4)} for d, v in dom.most_common(args.top)],
         "brand_sites": brands,
         "topics": [{"topic": k, "answers": v[0], "citations": v[1], "own_share": share(topic_own[k], topic_total[k]),
-                    "own_rate": round(v[3] / v[0], 4)} for k, v in topics.items()],
+                    "own_rate": round(v[3] / v[0], 4),
+                    "domain_concentration": domain_concentration(k, v[1])} for k, v in topics.items()],
         "per_prompt": [{"id": k, **v, "own_share": share(prompt_own[k], prompt_total[k]),
                         "own_rate": round(v["own_answers"] / v["answers"], 4)} for k, v in sorted(per.items())],
     }
@@ -262,6 +279,14 @@ def main(argv=None) -> int:
     L.append("\n## 按主题：自有官网\n\n| 主题 | 回答 | 官网引用份额 | 官网引用率 |\n|---|---|---|---|")
     L += [f"| {t['topic']} | {t['answers']} | {share_text(t['own_share'])} | {share_text(t['own_rate'])} |"
           for t in summary["topics"]]
+    L.append("\n## 按主题：域名引用集中度\n\n| 主题 | 引用 | 不同域名 | 前 5 域名合计 | 最高域名 |\n|---|---|---|---|---|")
+    for t in summary["topics"]:
+        dc = t["domain_concentration"]
+        if dc["insufficient"]:
+            L.append(f"| {t['topic']} | {t['citations']} | — | 引用不足 30 次，未算 | — |")
+        else:
+            L.append(f"| {t['topic']} | {t['citations']} | {dc['domains']} | {share_text(dc['top5_share'], 1)} | "
+                     f"{dc['top1_domain']}（{share_text(dc['top1_share'], 1)}） |")
     L.append("\n## 逐题：自有官网\n\n| 编号 | 回答 | 官网引用份额 | 官网引用率 |\n|---|---|---|---|")
     L += [f"| {r['id']} | {r['answers']} | {share_text(r['own_share'])} | {pct(r['own_answers'], r['answers'])} |"
           for r in summary["per_prompt"]]
