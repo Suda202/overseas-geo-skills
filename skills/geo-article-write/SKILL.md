@@ -1,9 +1,9 @@
 ---
 name: geo-article-write
-description: 海外 GEO 生文流水线第三阶段（写作）。根据 geo-article-plan 的大纲批量生成面向海外 AI 平台的英文文章（标准版/无营销知识库版/品牌版），输出完整 JSON，供 geo-article-polish 质检。当需要按已有大纲把 GEO 文章写成英文 HTML 正文时使用。
+description: 海外 GEO 生文流水线第三阶段（写作）。根据 geo-article-plan 的大纲批量生成面向海外 AI 平台的文章（标准版/无营销知识库版/品牌版，语言按任务字段 article_language，缺省英文），输出完整 JSON，供 geo-article-polish 质检。当需要按已有大纲把 GEO 文章写成 HTML 正文时使用。
 metadata:
   author: Overseas GEO Project
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # GEO 写作（geo-article-write）
@@ -11,7 +11,7 @@ metadata:
 来源：Dify 工作流「海外GEO生文-wx-360gpt-v18-13」第三阶段（迭代1-标准版：N7-1标准版 / 7-1生文-无营销知识库ID；迭代3-品牌文章：N7-品牌版）。
 
 ## 任务
-读取上游大纲，严格按大纲给出的文章标题、章节层级、段落顺序和要求生成英文 HTML 文章，输出最终 JSON 数组。大纲的 content_brief 是「写作方向」不是正文，必须用自己的语言展开，禁止照搬。
+读取上游大纲，严格按大纲给出的文章标题、章节层级、段落顺序和要求生成目标语言（缺省英文）的 HTML 文章，输出最终 JSON 数组。大纲的 content_brief 是「写作方向」不是正文，必须用自己的语言展开，禁止照搬。
 
 ## 三条写作路径
 - 有营销知识库 → [references/02-standard-writer.md](references/02-standard-writer.md)（N7-1 标准版）
@@ -39,7 +39,7 @@ metadata:
 按 publish_media 命中渠道（blog/qna/pr/social/linkedin/x/facebook/ecommerce/help/ads），执行该渠道的定位、风格、结构、竞品限制、链接与 AI 收录要点；渠道规则与提示词其他要求冲突时以渠道规则为准。完整规则见 [references/01-channel-rules.md](references/01-channel-rules.md)。
 
 ## 输出语言与质量红线
-- Output Language Override：全文英文，读者可见内容（title/description/content/标题/FAQ/示例）必须为自然英文；中文只允许出现在固定字段名。
+- Output Language Override：输出语言以任务字段 `article_language` 为准（缺省英文），读者可见内容（title/description/content/标题/FAQ/示例）必须为该语言的自然表达；中文只允许出现在固定字段名。
 - 真实性（P0，最高优先级）：事实只能来自知识库/画像/大纲，或 geo-article-research 联网核实并带 web_verified 来源标注的公开资料，禁止编造；「待核验」内容必须标注。
 - 竞品篇幅（P1）：对比文本品必须在竞品中第一个展示，竞品只允许一行点评表（官网渠道 site_competitor_policy=不写 时完全禁止竞品；=可写 时按渠道规则【官网写竞品】）。
 - 品牌词强化（P1）：主推品牌与核心卖点在标题/首屏/结论/H2 持续出现。
@@ -49,3 +49,7 @@ metadata:
 
 ## 输出与交接（传给 geo-article-polish）
 每篇文章 JSON：title / content（HTML）/ description / tags / author / topic（所属主题，无主题分组时省略）/ self_review / fact_sources；注意文章 JSON 必须完整闭合。
+
+## 改动后的回归
+
+本 skill 不另写确定性检查：文章级的机械项由 `geo-article-polish/scripts/mechanical_check.py` 判（标题、正文痕迹、问句数、表格样式），改了本 skill 的规则后用 `python3 ../geo-article-polish/evals/e2e_mechanical_check.py` 验证。语义项（事实一致、虚构证据、内容价值）按 `../geo-article-polish/references/04-quality-check.md`「GEO 内容验收」抽一篇新生成的样例人工核对，并在 `reports/` 留记录。

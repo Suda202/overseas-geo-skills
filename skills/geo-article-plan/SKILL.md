@@ -3,7 +3,7 @@ name: geo-article-plan
 description: 海外 GEO 生文流水线第二阶段（规划）。基于 geo-article-research 的画像与竞品，构建文章计划（结构 DNA/标题候选/表达变体）并生成逐篇大纲（标准版/品牌版），供 geo-article-write 写作。当需要为海外 AI 平台文章批量规划结构、标题、字数档位与大纲时使用。
 metadata:
   author: Overseas GEO Project
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # GEO 规划（geo-article-plan）
@@ -107,6 +107,22 @@ metadata:
 - 标题语言跟随任务字段 article_language（缺省英文）：英文按 8-14 words，其他语言按同等信息量自然表达（不套用英文词数硬限）。
 - 标题与正文一致，禁止主题漂移；排名/对比类竞品统一一行点评表（官网渠道 site_competitor_policy=不写 时作废，不出现竞品；=可写 时按渠道规则【官网写竞品】做平行对比）。
 - 严禁规划不存在的功能/规格（以画像核证结果为准，「待核验」卖点不得进入正文规划）。
+
+## 大纲机械校验
+
+机械项先跑脚本，语义项仍人工或模型判：
+
+```bash
+python3 scripts/check_plan.py <plan.json> [--json-out <报告.json>]
+```
+
+plan.json：`meta`（article_count、channel、site_competitor_policy、brand、allow_brand_in_title、current_year、word_range）、可选 `topics`（主题 → query）、可选 `keyword_pack`、`articles[]`（title、topic、competitor_names、format、content_brief.queries/sections/faq）。退出码 1 表示有 error，逐条改完重跑。
+
+检查项：文章数与 article_count 一致；标题没有占位符、未允许时不出现品牌名、年份是 current_year 或写「最新/近期」、不以冒号或逗号结尾；渠道为「不写」时不列 competitor_names；渠道在约定集合内；topics 里每个主题至少一篇文章、文章主题都在 topics 内；主题与词包的每条 query 原样落进对应大纲；approx_words 合计落在 word_range；TL;DR 最多 1 篇。缺 approx_words 只告警。
+
+## 改动后的回归
+
+改本 skill 的规则、`scripts/check_plan.py` 或 `evals/` 后跑 `python3 evals/e2e_check_plan.py`（15 条，不联网），报告写到 `reports/plan-check-e2e.md`；check_plan 的检查项与「大纲质量红线」一起改。
 
 ## 输出与交接（传给 geo-article-write）
 0. 每篇 Content Brief（字段见上）
