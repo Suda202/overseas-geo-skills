@@ -1,8 +1,8 @@
 {
   "name": "geo-metrics",
-  "version": "1.11.1",
+  "version": "1.11.2",
   "owner": "海外 GEO 项目",
-  "updated_at": "2026-12-14",
+  "updated_at": "2026-12-15",
   "status": "active",
   "maturity_tier": "production",
   "lifecycle_stage": "production",

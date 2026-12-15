@@ -3,7 +3,7 @@
 防的失败方式：
 1. 目标品牌、别的品类品牌被列进待查（目标品牌只用品牌方给的）；
 2. 没有依据网址的结果被收下；
-3. 别名或域名抢了别的品牌的，或别名带品牌名本身，被收下；
+3. 别名或域名抢了别的品牌的被收下，或冗余别名挡住调研完成；
 4. 常用英文词别名没进 case_sensitive_aliases 就被收下；
 5. 写回后再 prepare 仍列出已调研品牌（应复用）；新加的品牌没被列出；
 6. 部分退回的品牌被标成已调研，补交退回项时被拒；
@@ -54,7 +54,7 @@ def test_research_once_then_reuse(tmp_path):
     reasons = {(x["name"], x["field"], json.dumps(x["value"])): x["reason"]
                for x in rows(out / "lexicon-research-rejected.jsonl")}
     assert "已归 Acme" in reasons[("Zen Leaf", "aliases", json.dumps("Acme"))]
-    assert "已含品牌名" in reasons[("Zen Leaf", "aliases", json.dumps("Zen Leaf Ceremonial"))]
+    assert ("Zen Leaf", "aliases", json.dumps("Zen Leaf Ceremonial")) not in reasons
     assert "常用英文词" in reasons[("Zen Leaf", "aliases", json.dumps("Leaf"))]
     assert "已归 Acme" in reasons[("Zen Leaf", "official_domains", json.dumps("acme.com"))]
     assert "依据" in reasons[("Kiro Tea", "evidence", "[]")]
@@ -91,3 +91,44 @@ def test_research_once_then_reuse(tmp_path):
     assert status == "loaded"
     kiro = next(e for e in entries if e["name"] == "Kiro Tea")
     assert "Kiro" in kiro["aliases"] and kiro["domains"] == ["kirotea.com"]
+
+
+def test_redundant_aliases_do_not_block_research(tmp_path):
+    lex = tmp_path / "lexicon.json"
+    lex.write_text(json.dumps({
+        "brands": [
+            {"name": "Zen Leaf", "aliases": ["ZL Matcha"], "type": "competitor_configured"},
+            {"name": "One", "aliases": ["One Prime"], "exclude_canonical_alias": True},
+            {"name": "ZTX", "aliases": []},
+            {"name": "QVM", "aliases": []},
+            {"name": "星芽", "aliases": []},
+        ],
+        "case_sensitive_aliases": ["ZTX"],
+    }, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "work"
+    batch = out / "lexicon-research" / "batch-001.jsonl"
+    batch.parent.mkdir(parents=True)
+    batch.write_text("\n".join(json.dumps({
+        "name": name, "aliases": aliases, "evidence": ["https://example.com/about"],
+        "case_sensitive_aliases": ["QVM"] if name == "QVM" else [],
+    }, ensure_ascii=False) for name, aliases in [
+        ("Zen Leaf", ["ZL Matcha", "Zen Leaf Ceremonial", "ZL Matcha Reserve"]),
+        ("One", ["One Studio"]),
+        ("ZTX", ["ztx Studio"]),
+        ("QVM", ["qvm Studio"]),
+        ("星芽", ["星芽探索版"]),
+    ]), encoding="utf-8")
+
+    result = run("merge", "--lexicon", lex, "--out", out)
+    assert result.returncode == 0, result.stdout
+    assert rows(out / "lexicon-research-rejected.jsonl") == []
+    assert run("check", "--lexicon", lex).returncode == 0
+    data = {b["name"]: b for b in json.loads(lex.read_text(encoding="utf-8"))["brands"]}
+    assert all(b.get("researched") for b in data.values())
+    assert data["Zen Leaf"]["aliases"] == ["ZL Matcha"]
+    assert data["One"]["aliases"] == ["One Prime", "One Studio"]
+    assert data["ZTX"]["aliases"] == ["ztx Studio"]
+    assert data["QVM"]["aliases"] == ["qvm Studio"]
+    assert data["星芽"]["aliases"] == []
+    assert run("prepare", "--lexicon", lex, "--out", out).returncode == 0
+    assert rows(out / "lexicon-research-todo.jsonl") == []

@@ -14,8 +14,8 @@ prepare
 merge
     读 <out>/lexicon-research/*.jsonl（每行一个品牌，格式见 references/lexicon-research.md），逐项校验：
     品牌在待查清单里、至少一条依据网址、域名能规范化且不归别的品牌、别名不归别的品牌、
-    别名不含品牌名本身、常用英文词别名要写进 case_sensitive_aliases。
-    合格的部分写回词表；整行都合格才打 `researched` 标记。不合格的写 lexicon-research-rejected.jsonl，退出码 1。
+    常用英文词别名要写进 case_sensitive_aliases。现有写法已能识别的别名自动跳过。
+    合格的部分写回词表；没有退回项才打 `researched` 标记。不合格的写 lexicon-research-rejected.jsonl，退出码 1。
 check
     词表里还有待查品牌时退出码 1（流水线据此暂停）。
 
@@ -37,7 +37,9 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from geo_presales_core.util import is_common_word, normalize_alias, normalize_host  # noqa: E402
+from geo_presales_core.util import (  # noqa: E402
+    case_sensitive_for, find_alias_spans, is_common_word, normalize_alias, normalize_host, resolve_alias_spans,
+)
 
 TODO = "lexicon-research-todo.jsonl"
 REJECTED = "lexicon-research-rejected.jsonl"
@@ -93,15 +95,37 @@ def owners(lexicon: dict) -> tuple[dict, dict]:
     return alias_owner, domain_owner
 
 
-def contains_name(alias: str, name: str) -> bool:
-    key, whole = normalize_alias(name), normalize_alias(alias)
-    return bool(key) and key != whole and re.search(rf"(?<!\w){re.escape(key)}(?!\w)", whole) is not None
+def recognized_aliases(brand: dict, alias_owner: dict) -> list[str]:
+    name = brand["name"]
+    aliases = list(brand.get("aliases") or [])
+    if not brand.get("exclude_canonical_alias"):
+        aliases.insert(0, name)
+    return [alias for alias in aliases if alias_owner.get(normalize_alias(alias)) == name]
+
+
+def already_recognized(alias: str, name: str, known_aliases: dict,
+                       case_sensitive: list, cs_new: list) -> bool:
+    # 按写回后的大小写规则判断，不能用即将被收紧的匹配跳过别名。
+    own_aliases = known_aliases[name]
+    own_case_sensitive = case_sensitive + case_sensitive_for(own_aliases, cs_new)
+    own_spans = find_alias_spans(alias, own_aliases, own_case_sensitive)
+    if not own_spans:
+        return False
+    spans = [{**span, "object_id": name} for span in own_spans]
+    spans.extend(
+        {**span, "object_id": other}
+        for other, aliases in known_aliases.items() if other != name
+        for span in find_alias_spans(alias, aliases, case_sensitive)
+    )
+    return any(span["object_id"] == name for span in resolve_alias_spans(spans))
 
 
 def merge(args) -> int:
     lexicon = read_lexicon(args.lexicon)
     todo = {b["name"]: b for b in pending(lexicon)}
     alias_owner, domain_owner = owners(lexicon)
+    known_aliases = {b["name"]: recognized_aliases(b, alias_owner)
+                     for b in lexicon["brands"] if isinstance(b, dict) and b.get("name")}
     case_sensitive = list(lexicon.get("case_sensitive_aliases") or [])
     rejected, merged = [], set()
     today = dt.date.today().isoformat()
@@ -137,13 +161,14 @@ def merge(args) -> int:
                     continue
                 if owner:
                     reject(name, "aliases", alias, f"这个写法已归 {owner}")
-                elif contains_name(alias, name):
-                    reject(name, "aliases", alias, "已含品牌名，品牌名就能认出，不收")
+                elif already_recognized(alias, name, known_aliases, case_sensitive, cs_new):
+                    continue
                 elif is_common_word(alias) and alias not in cs_new:
                     reject(name, "aliases", alias, "是常用英文词，要收就同时写进 case_sensitive_aliases")
                 else:
                     aliases.append(alias)
                     alias_owner[key] = name
+                    known_aliases[name].append(alias)
             for alias in cs_new:
                 if normalize_alias(alias) in {normalize_alias(a) for a in [name, *aliases]} and alias not in case_sensitive:
                     case_sensitive.append(alias)
