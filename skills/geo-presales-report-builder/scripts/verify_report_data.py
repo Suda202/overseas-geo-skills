@@ -372,25 +372,29 @@ class Recomputer:
         # 变量名沿用 discovery：2026-11-07 起是提及类样本（发现＋替代；问题解决不统计提及率，2026-11-11）
         discovery_ids = self.visibility_ids(region, platform, topic)
 
-        discovery_answers = 0          # 有效提及类回答数（提及率分母）
-        branded_answers = 0            # 至少提及一个纳入品牌（声量份额分母）
+        discovery_answers = 0          # 有效提及类回答数（核心洞察引用口径与 official_citation_rate 分母）
         cite_answers = 0               # 有效提及类回答数（核心洞察引用分母：发现＋替代，同提及类）
-        all_answers = 0                # 全部有效回答数（引用模块分母：全部意图类型）
-        all_raw = 0                    # 引用模块：全部有效回答的引用次数
-        all_target = 0                 # 引用模块：其中指向目标官网的次数
-        mention_counts: Counter = Counter()
-        target_ranks: list[int] = []
-        raw_citations = 0
+        raw_citations = 0              # 提及类样本全部平台的引用次数（仅作原始计数）
         target_citations = 0
+        all_raw = 0                    # 引用模块：全部有效回答的引用次数（原始计数）
+        # 按平台分层的分子分母；跨平台读数一律「先平台、再对有分母的平台等权平均」
+        branded_runs: Counter = Counter()      # 平台 -> 提及至少一个纳入品牌的提及类回答数
+        entry_pairs: Counter = Counter()       # 平台 -> (回答, 品牌) 提及对数
+        mention_by: Counter = Counter()        # (平台, 对象) -> 提及回答数
+        rank_sum_by: Counter = Counter()       # (平台, 对象) -> 首次出现次序之和（只含出现的回答）
+        rank_n_by: Counter = Counter()
+        disc_cites_by: Counter = Counter()     # 平台 -> 提及类样本引用次数
+        own_cites_by: Counter = Counter()      # (平台, 对象) -> 提及类样本官网引用次数
+        src_cites_by: Counter = Counter()      # 平台 -> 全部有效回答引用次数
+        src_target_by: Counter = Counter()     # 平台 -> 其中指向目标官网的次数
+        mention_counts: Counter = Counter()    # 对象 -> 提及回答数（原始计数）
         own_citations: Counter = Counter()
         # 带官网的提及率：被提及的回答里正文引用过自家官网的回答数（分子）
         linked_answers: Counter = Counter()
         # 官网引用率：正文至少引用一次目标官网的 Discovery 回答数（分子，按回答计票）
         target_cited_answers = 0
-        answer_unique_total = 0
         table_row_markers = 0
         unique_citation_urls: set[str] = set()
-        target = next(o for o in self.objects if o["object_id"] == "target")
         # 问题明细只列在当前切片里至少有一条有效回答的题（多市场题库：另一市场的题不进本市场明细，2026-11-11）
         answered_qids: set = set()
 
@@ -410,24 +414,26 @@ class Recomputer:
                         if is_discovery:
                             discovery_answers += 1
                             if mentioned:
-                                branded_answers += 1
+                                branded_runs[platform_label] += 1
+                            entry_pairs[platform_label] += len(mentioned)
                             for object_id in mentioned:
                                 mention_counts[object_id] += 1
-                            if "target" in mentioned:
-                                target_ranks.append(
-                                    self._rank_of(market, platform_dir, qid,
-                                                  target["object_id"], repeat))
+                                mention_by[platform_label, object_id] += 1
+                                rank_sum_by[platform_label, object_id] += self._rank_of(
+                                    market, platform_dir, qid, object_id, repeat)
+                                rank_n_by[platform_label, object_id] += 1
                         # 引用模块（sources）统计全部有效回答；核心洞察与可见度矩阵的引用只计提及类样本
                         if True:
-                            all_answers += 1
                             if is_discovery:
                                 cite_answers += 1
                             seen_in_answer = set()
                             cited_owners = set()
                             for citation in self.citations(market, platform_dir, qid, repeat):
                                 all_raw += 1
+                                src_cites_by[platform_label] += 1
                                 if is_discovery:
                                     raw_citations += 1
+                                    disc_cites_by[platform_label] += 1
                                 if citation.get("in_table_row"):
                                     table_row_markers += 1
                                 # 解析不出 URL 的 pill 仍计入次数，但不进「去重来源」
@@ -438,12 +444,12 @@ class Recomputer:
                                 if owner:
                                     cited_owners.add(owner)
                                     if owner == "target":
-                                        all_target += 1
+                                        src_target_by[platform_label] += 1
                                     if is_discovery:
                                         own_citations[owner] += 1
+                                        own_cites_by[platform_label, owner] += 1
                                         if owner == "target":
                                             target_citations += 1
-                            answer_unique_total += len(seen_in_answer)
                             if "target" in cited_owners and is_discovery:
                                 target_cited_answers += 1
                             if is_discovery:
@@ -451,70 +457,81 @@ class Recomputer:
                                     if object_id in cited_owners:
                                         linked_answers[object_id] += 1
 
+        slice_platform_labels = list(self.slice_platforms(platform))
+
+        def equal_weight(pairs):
+            """每平台分子/分母；分母为 0 的平台不进，分子为 0 的平台照进。
+            先升序再顺序累加，与生产实现的确定性求和顺序一致。"""
+            rates = sorted(n / d for n, d in pairs if d)
+            if not rates:
+                return None
+            total = 0.0
+            for rate in rates:
+                total += rate
+            return total / len(rates)
+
+        def mention_of(oid):
+            return equal_weight((mention_by[p, oid], branded_runs[p]) for p in slice_platform_labels)
+
+        def voice_of(oid):
+            return equal_weight((mention_by[p, oid], entry_pairs[p]) for p in slice_platform_labels)
+
+        def rank_of(oid):
+            return equal_weight((rank_sum_by[p, oid], rank_n_by[p, oid]) for p in slice_platform_labels)
+
+        def cite_of(oid):
+            return equal_weight((own_cites_by[p, oid], disc_cites_by[p]) for p in slice_platform_labels)
+
+        def rank_fmt(value):
+            return "—" if value is None else f"{value:.1f}"
+
         target_mentions = mention_counts.get("target", 0)
-        # 空切片（该切片没有任何有效 Discovery 回答）没有可比较的名次：与
-        # build_report_data.rank_lookup_of 一致返回 `—`，而不是按排序位置给出
-        # 「并列第一」。旧版这里返回 1、builder 写 0，两边对同一条空切片各说各话
-        # （2026-09-21 对齐）。回答存在但无人被提及时 mention_rate 是 0 而非 None，
-        # 不属于空切片，名次照常计算。
-        if discovery_answers == 0:
+        # 空切片（没有任何提及纳入品牌的回答）没有可比较的名次，也没有位置：
+        # 名次一律 `—`。回答存在、品牌被提及时按真实等权提及率排序，并列同名次。
+        if not any(branded_runs[p] for p in slice_platform_labels):
             rank_lookup = {o["object_id"]: "—" for o in self.objects}
         else:
-            order = sorted(self.objects,
-                           key=lambda o: (-mention_counts.get(o["object_id"], 0), o["name"]))
+            rates = {o["object_id"]: mention_of(o["object_id"]) or 0.0 for o in self.objects}
+            order = sorted(self.objects, key=lambda o: (-rates[o["object_id"]], o["name"]))
             rank_lookup, last_value, last_rank = {}, None, 0
             for index, obj in enumerate(order, 1):
-                value = mention_counts.get(obj["object_id"], 0)
+                value = rates[obj["object_id"]]
                 if value != last_value:
                     last_rank, last_value = index, value
                 rank_lookup[obj["object_id"]] = last_rank
 
         # 每个对象的独立口径，供逐行对账 competition.mention / matrix
         object_stats = {}
-        own_ranks: dict[str, list[int]] = defaultdict(list)
-        for platform_label in self.slice_platforms(platform):
-            platform_dir = self.platform_dirs[platform_label]
-            for market in self.slice_regions(region):
-                for qid in discovery_ids:
-                    for repeat in range(1, self.repeat_count(market, platform_dir, qid) + 1):
-                        if not self.answer_text(market, platform_dir, qid, repeat).strip():
-                            continue
-                        for obj in self.objects:
-                            if self._spans(market, platform_dir, qid, obj["object_id"], repeat):
-                                own_ranks[obj["object_id"]].append(
-                                    self._rank_of(market, platform_dir, qid,
-                                                  obj["object_id"], repeat))
         for obj in self.objects:
             object_id = obj["object_id"]
             count = mention_counts.get(object_id, 0)
-            ranks = own_ranks.get(object_id, [])
             object_stats[obj["name"]] = {
-                "mention_rate": _pct(count / discovery_answers) if discovery_answers else "—",
-                "share_of_voice": _pct(count / branded_answers) if branded_answers else "—",
-                "average_rank": f"{sum(ranks) / len(ranks):.1f}" if ranks else "—",
+                "mention_rate": _pct_or_dash(mention_of(object_id)),
+                "share_of_voice": _pct_or_dash(voice_of(object_id)),
+                "average_rank": rank_fmt(rank_of(object_id)),
                 "mention_rank": str(rank_lookup[object_id]),
-                "citation_share": (_pct(own_citations.get(object_id, 0) / raw_citations)
-                                   if raw_citations else "—"),
+                "citation_share": _pct_or_dash(cite_of(object_id)),
                 "mention_count": count,
                 "linked_mention_rate": (_pct(linked_answers.get(object_id, 0) / count)
                                         if count else "—"),
             }
 
+        sources_share = equal_weight((src_target_by[p], src_cites_by[p]) for p in slice_platform_labels)
+
         return {
             "records": len(answered_qids),
-            "mention_rate": _pct(target_mentions / discovery_answers) if discovery_answers else "—",
-            "share_of_voice": _pct(target_mentions / branded_answers) if branded_answers else "—",
-            "official_share": _pct(target_citations / raw_citations) if raw_citations else "—",
+            "mention_rate": _pct_or_dash(mention_of("target")),
+            "share_of_voice": _pct_or_dash(voice_of("target")),
+            "official_share": _pct_or_dash(cite_of("target")),
             "official_citation_rate": (_pct(target_cited_answers / cite_answers)
                                        if cite_answers else "—"),
             "official_citation_counts": f"{target_cited_answers}/{cite_answers}",
             # 引用模块：全部意图类型
-            "sources_official_share": _pct(all_target / all_raw) if all_raw else "—",
+            "sources_official_share": _pct_or_dash(sources_share),
             "linked_mention_rate": (_pct(linked_answers.get("target", 0) / target_mentions)
                                     if target_mentions else "—"),
             "linked_mention_counts": f"{linked_answers.get('target', 0)}/{target_mentions}",
-            "average_rank": (f"{sum(target_ranks) / len(target_ranks):.1f}"
-                             if target_ranks else "—"),
+            "average_rank": rank_fmt(rank_of("target")),
             "mention_rank": str(rank_lookup["target"]),
             "total_citations": None,   # 去重后条数，产物内自证
             "discovery_answers": discovery_answers,
@@ -639,6 +656,10 @@ def _pct(frac) -> str:
     return f"{frac * 100:.1f}%"
 
 
+def _pct_or_dash(frac) -> str:
+    return "—" if frac is None else _pct(frac)
+
+
 def _num(value) -> float | None:
     if value is None:
         return None
@@ -753,23 +774,17 @@ def run_checks(report: dict, collect: Path) -> list[str]:
             if metric not in (slc.get("matrix") or {}):
                 failures.append(f"{key}: matrix 缺少 {metric}")
 
-    # 内容规划的官网清单按「目标品牌本该出现却没进回答」取，判据必须与已校验的
-    # mention_rate 自洽——两者矛盾时清单会静默换一批题，页面看不出问题。
+    # 明细只列有有效回答的题；没有纳入品牌的回答仍保留该题，但提及率缺失。
     for key, slc in slices.items():
         for record in slc.get("records") or []:
             qid = record.get("qid")
-            for flag in ("discovery", "target_in_question"):
+            for flag in ("discovery", "target_in_question", "mentioned"):
                 if not isinstance(record.get(flag), bool):
                     failures.append(f"{key}: 题 {qid} 的 {flag} 不是布尔值")
-            rate, mentioned = record.get("mention_rate"), record.get("mentioned")
-            if rate == "—":
-                if mentioned is not None:
-                    failures.append(f"{key}: 题 {qid} 无有效答案，mentioned 应为 null")
-            elif not isinstance(mentioned, bool):
-                failures.append(f"{key}: 题 {qid} 的 mentioned 不是布尔值")
-            elif mentioned != (rate != "0.0%"):
-                failures.append(f"{key}: 题 {qid} 的 mentioned={mentioned} 与 "
-                                f"mention_rate={rate} 矛盾")
+            target = next((b for b in record.get("brands") or [] if b.get("role") == "target"), None)
+            if target and (record.get("mentioned") != bool(target.get("mention_count"))
+                           or not _close(record.get("mention_rate"), _pct_or_dash(target.get("mention_rate")))):
+                failures.append(f"{key}: 题 {qid} 的 mentioned 或 mention_rate 与品牌明细矛盾")
     return failures
 
 
@@ -1037,8 +1052,8 @@ def _mutations(base: dict):
                lambda n: n.__setitem__("official_citation_counts", "99/99")),
         mutate(f"把 {key_b} 平均提及位置改成 1.2", ["slices", key_b, "kpis"],
                lambda n: n.__setitem__("average_rank", "1.2")),
-        mutate(f"把 {key_a} 提及率排名改成 1", ["slices", key_a, "kpis"],
-               lambda n: n.__setitem__("mention_rank", "1")),
+        mutate(f"篡改 {key_a} 提及率排名", ["slices", key_a, "kpis"],
+               lambda n: n.__setitem__("mention_rank", "2" if str(n.get("mention_rank")) == "1" else "1")),
         mutate(f"删掉 {key_a} 全量切片的一行 records", ["slices", key_a, "records"],
                lambda n: n.pop() if n else None),
         mutate(f"篡改 {rows_with_target} 竞品条里目标品牌的提及率",

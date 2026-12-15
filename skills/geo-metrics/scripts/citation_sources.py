@@ -6,7 +6,7 @@
 
 口径（geo-metrics/references/metric-scope-and-copy-contract.md）：
 - 引用计次：core `_citation_entries`，新格式按平台 cited_count，未去重。
-- 引用份额 = 某来源被引次数 ÷ 全部引用次数；引用率 = 至少引用一次该来源的有效回答 ÷ 有效回答。
+- 引用份额 = 各平台的（某来源被引次数 ÷ 全部引用次数）等权平均，只算有引用的平台；引用率 = 至少引用一次该来源的有效回答 ÷ 有效回答。
 - 分类：core `sources.classify_source`（自有 > 竞品 > 内置表与共享缓存 > 未判读）。
 - 门禁：未判读引用超过 5% 时退出码 3，并在 --out 写 domain-candidates.json；判完写回
   geo-metrics/assets/domain-categories.json 后重跑，或用 --allow-unjudged-domains 写明理由放行。
@@ -38,6 +38,7 @@ if str(HERE) not in sys.path:
 
 from geo_presales_core.citations import _citation_entries  # noqa: E402
 from geo_presales_core.crawler import answer_body, answer_validity  # noqa: E402
+from geo_presales_core.metrics import platform_mean  # noqa: E402
 from geo_presales_core.sources import (  # noqa: E402
     SOURCE_TYPES,
     UNJUDGED_EXIT_CODE,
@@ -107,6 +108,10 @@ def pct(a: int, b: int, digits: int = 0) -> str:
     return f"{a / b:.{digits}%}" if b else "—"
 
 
+def share_text(value, digits: int = 0) -> str:
+    return "—" if value is None else f"{value:.{digits}%}"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="引用来源统计（带未判读门禁）")
     ap.add_argument("--collect", type=Path, nargs="+", required=True)
@@ -125,16 +130,15 @@ def main(argv=None) -> int:
     lexicon = json.loads(args.lexicon.read_text(encoding="utf-8"))
     config, brand_domains = build_config(lexicon, args.official, load_cache(args.cache))
 
-    answers = []  # (question, citations[{host,source_type,basis,title,url}])
+    answers = []  # (question, platform, citations)
     for i, collect in enumerate(args.collect):
         qs = load_questions(args.questions[0] if len(args.questions) == 1 else args.questions[i])
         for q, platform, region, tr, text in iter_answers(collect, qs):
             cites = []
             for e in _citation_entries(platform, tr, text):
                 host = normalize_host(e.get("domain_hint") or e.get("raw_url") or "")
-                if not host:
-                    continue
-                v = classify_source(host, config)
+                # 无 URL/主机名的正文引用同样进总次数，类别归「其他」，不进域名榜。
+                v = classify_source(host, config) if host else {"source_type": "other", "basis": "unresolved"}
                 cites.append({"host": host, "source_type": v["source_type"], "basis": v["basis"],
                               "title": e.get("title"), "url": e.get("raw_url")})
             answers.append((q, platform, cites))
@@ -155,13 +159,23 @@ def main(argv=None) -> int:
     # 域名维度按可注册域名聚合（www./blog./m. 归到同一个站），来源类型按 hostname 判。
     # 同一根域名下出现多种类型时取引用次数最多的一类，类别只保留固定 7 类（Suda 2026-12-02 撤「混合」）。
     def rdom(c):
-        return display_domain(c["host"], c.get("registrable_domain"))
+        return display_domain(c["host"], c.get("registrable_domain")) if c["host"] else ""
 
-    dom = Counter(rdom(c) for c in all_c)
+    dom = Counter(rdom(c) for c in all_c if c["host"])
     dom_ans = Counter(d for _, _, cs in answers for d in {rdom(c) for c in cs})
     dom_types = defaultdict(Counter)
-    for c in all_c:
-        dom_types[rdom(c)][c["source_type"]] += 1
+    by_type, by_domain, by_platform = defaultdict(Counter), defaultdict(Counter), Counter()
+    for _, platform, cs in answers:
+        by_platform[platform] += len(cs)
+        for c in cs:
+            domain, kind = rdom(c), c["source_type"]
+            dom_types[domain][kind] += 1
+            by_type[kind][platform] += 1
+            by_domain[domain][platform] += 1
+
+    def share(counts, totals=by_platform):
+        rate = platform_mean((counts[p], total) for p, total in totals.items())
+        return round(rate, 4) if rate is not None else None
 
     TYPE_ORDER = ["brand_official", "competitor_official", "media_review", "ugc",
                   "press_release", "institutional", "other"]
@@ -178,15 +192,20 @@ def main(argv=None) -> int:
 
     brands = []
     for name, doms in brand_domains.items():
-        n = sum(1 for c in all_c if hits(c["host"], doms))
+        brand_by_platform = Counter()
+        for _, platform, cs in answers:
+            brand_by_platform[platform] += sum(hits(c["host"], doms) for c in cs)
+        n = sum(brand_by_platform.values())
         a = sum(1 for _, _, cs in answers if any(hits(c["host"], doms) for c in cs))
-        brands.append({"brand": name, "citations": n, "share": round(n / total, 4) if total else 0,
+        brands.append({"brand": name, "citations": n, "share": share(brand_by_platform),
                        "answers": a, "rate": round(a / n_ans, 4)})
     brands.sort(key=lambda b: -b["citations"])
     own = next((o["official_domains"] for o in config["objects"] if o["role"] == "target"), [])
 
     per = defaultdict(lambda: {"answers": 0, "citations": 0, "own": 0, "own_answers": 0, "query": "", "topic": ""})
-    for q, _, cs in answers:
+    prompt_total, prompt_own = defaultdict(Counter), defaultdict(Counter)
+    topic_total, topic_own = defaultdict(Counter), defaultdict(Counter)
+    for q, platform, cs in answers:
         p = per[q["id"]]
         p["query"], p["topic"] = q["query"], q["topic"]
         p["answers"] += 1
@@ -194,6 +213,10 @@ def main(argv=None) -> int:
         o = sum(1 for c in cs if hits(c["host"], own))
         p["own"] += o
         p["own_answers"] += o > 0
+        prompt_total[q["id"]][platform] += len(cs)
+        prompt_own[q["id"]][platform] += o
+        topic_total[q["topic"] or "—"][platform] += len(cs)
+        topic_own[q["topic"] or "—"][platform] += o
     topics = defaultdict(lambda: [0, 0, 0, 0])
     for p in per.values():
         t = topics[p["topic"] or "—"]
@@ -205,17 +228,17 @@ def main(argv=None) -> int:
             "total_citations", "unjudged_citations", "unjudged_share", "limit",
             "low_volume_citations", "low_volume_share", "low_volume_domains", "low_volume_threshold")}
         | {"allowed_reason": args.allow_unjudged_domains.strip() if coverage["unjudged_share"] > coverage["limit"] else ""},
-        "categories": [{"type": k, "label": SOURCE_TYPES[k], "citations": v, "share": round(v / total, 4),
+        "categories": [{"type": k, "label": SOURCE_TYPES[k], "citations": v, "share": share(by_type[k]),
                         "rate": round(cat_ans[k] / n_ans, 4)} for k, v in cat.most_common()],
         "domains": [{"domain": d, "type": type_label(dom_types[d]),
                      "composition": {SOURCE_TYPES.get(k, k): v2 for k, v2 in dom_types[d].most_common()}
                      if len(dom_types[d]) > 1 else None,
-                     "citations": v, "share": round(v / total, 4),
+                     "citations": v, "share": share(by_domain[d]),
                      "rate": round(dom_ans[d] / n_ans, 4)} for d, v in dom.most_common(args.top)],
         "brand_sites": brands,
-        "topics": [{"topic": k, "answers": v[0], "citations": v[1], "own_share": round(v[2] / v[1], 4) if v[1] else None,
+        "topics": [{"topic": k, "answers": v[0], "citations": v[1], "own_share": share(topic_own[k], topic_total[k]),
                     "own_rate": round(v[3] / v[0], 4)} for k, v in topics.items()],
-        "per_prompt": [{"id": k, **v, "own_share": round(v["own"] / v["citations"], 4) if v["citations"] else None,
+        "per_prompt": [{"id": k, **v, "own_share": share(prompt_own[k], prompt_total[k]),
                         "own_rate": round(v["own_answers"] / v["answers"], 4)} for k, v in sorted(per.items())],
     }
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -223,23 +246,24 @@ def main(argv=None) -> int:
         w = csv.writer(f)
         w.writerow(["编号", "主题", "提示词", "回答数", "官网引用份额", "官网引用率"])
         for r in summary["per_prompt"]:
-            w.writerow([r["id"], r["topic"], r["query"], r["answers"], pct(r["own"], r["citations"]),
+            w.writerow([r["id"], r["topic"], r["query"], r["answers"], share_text(r["own_share"]),
                         pct(r["own_answers"], r["answers"])])
 
     L = [f"# 引用来源统计\n\n有效回答 {n_ans} 条，有引用的 {summary['answers_with_citations']} 条，引用 {total} 次（未去重）。"
-         f"引用份额 = 次数 ÷ {total}；引用率 = 至少引用一次的回答 ÷ {n_ans}。"
+         f"引用份额按平台计算后等权平均；引用率 = 至少引用一次的回答 ÷ {n_ans}。"
          f"未判读引用 {coverage['unjudged_share']:.1%}（上限 {coverage['limit']:.0%}）。\n",
          "## 来源类别\n\n| 类别 | 引用份额 | 引用率 |\n|---|---|---|"]
-    L += [f"| {c['label']} | {pct(c['citations'], total)} | {pct(cat_ans[c['type']], n_ans)} |" for c in summary["categories"]]
+    L += [f"| {c['label']} | {share_text(c['share'])} | {pct(cat_ans[c['type']], n_ans)} |" for c in summary["categories"]]
     L.append("\n## 品牌官网\n\n| 品牌 | 引用份额 | 引用率 |\n|---|---|---|")
-    L += [f"| {b['brand']} | {pct(b['citations'], total, 1)} | {pct(b['answers'], n_ans)} |" for b in brands if b["citations"]]
+    L += [f"| {b['brand']} | {share_text(b['share'], 1)} | {pct(b['answers'], n_ans)} |" for b in brands if b["citations"]]
     L.append(f"\n## 前 {args.top} 域名\n\n| 域名 | 类别 | 引用份额 | 引用率 |\n|---|---|---|---|")
-    L += [f"| {d['domain']} | {d['type']} | {pct(d['citations'], total, 1)} | {pct(dom_ans[d['domain']], n_ans)} |"
+    L += [f"| {d['domain']} | {d['type']} | {share_text(d['share'], 1)} | {pct(dom_ans[d['domain']], n_ans)} |"
           for d in summary["domains"]]
     L.append("\n## 按主题：自有官网\n\n| 主题 | 回答 | 官网引用份额 | 官网引用率 |\n|---|---|---|---|")
-    L += [f"| {k} | {v[0]} | {pct(v[2], v[1])} | {pct(v[3], v[0])} |" for k, v in topics.items()]
+    L += [f"| {t['topic']} | {t['answers']} | {share_text(t['own_share'])} | {share_text(t['own_rate'])} |"
+          for t in summary["topics"]]
     L.append("\n## 逐题：自有官网\n\n| 编号 | 回答 | 官网引用份额 | 官网引用率 |\n|---|---|---|---|")
-    L += [f"| {r['id']} | {r['answers']} | {pct(r['own'], r['citations'])} | {pct(r['own_answers'], r['answers'])} |"
+    L += [f"| {r['id']} | {r['answers']} | {share_text(r['own_share'])} | {pct(r['own_answers'], r['answers'])} |"
           for r in summary["per_prompt"]]
     (args.out / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"有效回答 {n_ans}，引用 {total}；输出 {args.out}")

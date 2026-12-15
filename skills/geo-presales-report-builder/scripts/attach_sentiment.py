@@ -29,8 +29,8 @@ JUDGE_SCRIPTS = SKILLS_ROOT / "geo-metrics" / "scripts"
 if str(JUDGE_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(JUDGE_SCRIPTS))
 from geo_presales_core.sentiment import (  # noqa: E402
-    brand_signal_stats, claim_signals, is_sentiment_intent, norm_claim_text, positive_share,
-    question_signal_counts, theme_brand_matrix)
+    brand_signal_stats, claim_signals, is_sentiment_intent, norm_claim_text, rate_text,
+    question_signal_rates, theme_brand_matrix)
 
 # 报告平台显示名 → 采集目录里的平台名
 from geo_presales_core.platforms import LABEL_TO_DIR as _LABEL_TO_DIR  # noqa: E402
@@ -152,9 +152,7 @@ def build_claims_sentiment(claims: list[dict], brands: list[str], target: str) -
             "neu": 0,
             "neg": target_stats.get("negative_signals", 0),
             "pos_rate": target_stats.get("pos_rate", "—"),
-            "neg_rate": "—" if target_stats.get("pos_rate") in (None, "—")
-                        else positive_share(target_stats.get("negative_signals", 0),
-                                  target_stats.get("positive_signals", 0)),
+            "neg_rate": target_stats.get("neg_rate", "—"),
             "pos_rate_cross_platform": target_stats.get("pos_rate_cross_platform", "—"),
             "platforms_with_signal": target_stats.get("platforms_with_signal", 0),
         },
@@ -206,6 +204,7 @@ def main() -> int:
     claims = load_claims_file(args.claims)
     report = json.loads(args.report.read_text(encoding="utf-8"))
     meta = report.get("meta", {})
+    platform_internal = {**PLATFORM_INTERNAL, **(meta.get("platform_dirs") or {})}
 
     # question_id → 主题；claims 里的 question_id 是补零字符串，meta.questions 用整数
     topic_of = {f"{int(q['qid']):04d}": q.get("topic") for q in meta.get("questions", [])}
@@ -216,10 +215,10 @@ def main() -> int:
     # sentiment.SENTIMENT_INTENTS：发现、替代、对比、评估、信任），其余显示「—」。
     intent_of = {f"{int(q['qid']):04d}": q.get("diagnostic_intent")
                  for q in meta.get("questions", [])}
-    print(f"Claim 层聚合：{len(claims)} 条 claim（Claim 信号口径，回答内按 semantic claim 去重 + 跨平台等权）")
+    print(f"Claim 层聚合：{len(claims)} 条 claim（Claim 信号口径，回答内按 semantic claim 去重 + 等权平台均值）")
 
     def make_predicate(region: str, platform_display: str, topic: str):
-        internal = PLATFORM_INTERNAL.get(platform_display) if platform_display else None
+        internal = platform_internal.get(platform_display) if platform_display else None
         def predicate(claim: dict) -> bool:
             if region and claim.get("region") != region:
                 return False
@@ -247,30 +246,32 @@ def main() -> int:
     # 明细表「正向情感占比」列（目标品牌）与抽屉「品牌对比」（展示品牌）：按切片粒度取逐题正负信号数。
     # 单 region+单平台切片 → 只算该 (region, platform, qid)；混合切片 → 池化该维度。
     # 计数在 geo-metrics question_signal_counts，口径同情感模块（Claim 信号，回答内去重）。
-    per_question = question_signal_counts(claims, brands)
+    # 等权口径：每格先按平台算正向率，再对有信号的平台等权平均（question_signal_rates）。
+    per_question = question_signal_rates(claims, brands)
     target_counts = (per_question.get(args.target)
-                     or question_signal_counts(claims, [args.target]).get(args.target, {}))
+                     or question_signal_rates(claims, [args.target]).get(args.target, {}))
 
     filled_records = 0
     for slice_key, slice_value in report["slices"].items():
         region, platform_display, _ = (slice_key.split("|") + ["", "", ""])[:3]
-        internal = (PLATFORM_INTERNAL.get(platform_display) or "") if platform_display else ""
+        internal = (platform_internal.get(platform_display) or "") if platform_display else ""
         for rec in slice_value.get("records", []):
             qid_str = str(rec["qid"]).zfill(4)
             if not is_sentiment_intent(intent_of.get(qid_str)):
                 rec["sentiment"] = None
                 continue
             key = (region, internal, qid_str)
-            pos_n, neg_n = target_counts.get(key, (0, 0))
-            if pos_n + neg_n > 0:
-                rec["sentiment"] = positive_share(pos_n, neg_n)
+            cell = target_counts.get(key)
+            if cell and cell["pos"] is not None:
+                rec["sentiment"] = rate_text(cell["pos"])
                 filled_records += 1
             else:
                 rec["sentiment"] = None
             if per_question:
                 rec["brand_sentiment"] = {
-                    brand: positive_share(*table[key])
-                    for brand, table in per_question.items() if key in table
+                    brand: rate_text(table[key]["pos"])
+                    for brand, table in per_question.items()
+                    if key in table and table[key]["pos"] is not None
                 }
 
     # 抽屉「品牌情感」面板：按单条回答（region|平台显示名|qid）挂每个品牌的
@@ -278,7 +279,7 @@ def main() -> int:
     def fill_drawer(payload_by_answer: dict[str, dict]) -> None:
         for detail_key, detail_value in report.get("details", {}).items():
             region, platform_display, qid = (detail_key.split("|") + ["", "", ""])[:3]
-            internal = PLATFORM_INTERNAL.get(platform_display) if platform_display else None
+            internal = platform_internal.get(platform_display) if platform_display else None
             if not (region and internal and qid):
                 continue
             base_qid, repeat = _norm_qid_repeat(qid)
@@ -318,14 +319,14 @@ def main() -> int:
         report["facts"]["sentiment"] = {
             "brands": brands, "target": args.target,
             "record_qids": [int(q) for q, intent in intent_of.items() if is_sentiment_intent(intent)],
-            "platform_internal": PLATFORM_INTERNAL,
+            "platform_internal": platform_internal,
         }
 
     meta["sentiment_claims_status"] = "complete"
     meta["sentiment_brands"] = brands
     meta["sentiment_note"] = (
         "情感判读了 %d 个品牌；情感模块与可见度用同一品牌集，未判读的品牌显示 —。"
-        "正向情感占比 = 正向 Claim 信号 ÷（正向 + 负向Claim 信号），排除中性。" % len(brands))
+        "正向情感占比 = 各平台内 正向 ÷（正向 + 负向）Claim 信号，再对有信号的平台等权平均，排除中性。" % len(brands))
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     head = report["slices"].get("||", report["slices"][next(iter(report["slices"]))])

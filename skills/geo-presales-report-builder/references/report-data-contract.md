@@ -238,10 +238,10 @@
 
 - 可见度、声量、平均提及位置、引用、机会分档：复用 `geo-metrics/scripts/geo_presales_core` 的 `prepare_answers` 与 `compute_metrics`。
 - 可见度和引用统计覆盖所选切片的全部有效回答，不限发现题。情感样本按 geo-metrics `SENTIMENT_INTENTS`（发现、替代、对比、评估、信任）选题。
-- 声量份额分母 = 当前切片中提及至少一个纳入品牌的有效回答数。每条回答只计一次；纳入对象 = 目标品牌 + 全部配置竞品 + 开放品牌词表命中的品牌。没有任何品牌被提及时，份额为空。
+- 提及率、声量份额、平均提及位置、引用份额及正负向情感占比先按平台计算，再对有分母的平台等权平均。提及率分母是在同平台提到至少一个纳入品牌的有效回答数；声量份额分母是同平台全部品牌提及次数，每答每品牌最多一次。纳入对象 = 目标品牌 + 全部配置竞品 + 开放品牌词表命中的品牌。完整公式见 [统计口径契约](../../geo-metrics/references/metric-scope-and-copy-contract.md)。
 - 正文为空的回答不进提及、引用及情感分母；AIO 返回成功但未触发概览时，仍算采集有效。
-- `kpis.official_share`（引用份额）= 有效回答中指向目标品牌官网的引用次数 ÷ 同切片全部引用次数，分子分母都不去重；`sources.types`（来源类别）、`sources.domains`、`sources.pages`、`sources.official_pages` 的份额与它同分母、同样不去重。
+- `kpis.official_share`（引用份额）= 各平台指向目标品牌官网的引用次数 ÷ 同平台同切片全部引用次数，再对有引用的平台等权平均，分子分母都不去重；`sources.types`（来源类别）、`sources.domains`、`sources.pages`、`sources.official_pages` 的份额与它同分母、同样不去重。
 - `kpis.official_citation_rate`（官网引用率）= 至少引用一次官网的有效回答数 ÷ 有效回答数；`official_citation_counts` 以 `分子/分母` 给出，无回答时为 `—` 与 `0/0`。按回答计票，与 `official_share`（按次数）和 `linked_mention_rate`（分母是被提及的回答）都不同。只供统计与下游读取，`render_report.slim_for_html` 会剥掉，不进售前 HTML。
 - `kpis.linked_mention_rate`（带官网的提及率）= 在提及目标品牌的有效回答中，至少引用其官网一次的回答数 ÷ 提及目标品牌的有效回答数；`linked_mention_counts` 以 `分子/分母` 给出。未被提及时为 `—` 与 `0/0`。`competition_all[].linked_mention_rate` 是各对象按同一口径的小数值（无提及为 `null`）。它与 `official_share`（官网引用次数 ÷ 全部引用次数）分母不同、回答不同问题，不得互相换算。各平台给链接的方式不同，跨平台比较看平台切片，不拿「全部平台」切片的数去比单个平台。这三个字段只供统计与下游读取，`render_report.slim_for_html` 会把它们剥掉，不进售前 HTML。
 
-**竞品情感矩阵（主题 × 品牌，渲染层规则）**：列顺序与情感占比条一致，按各品牌在矩阵里累计的正向占比从大到小（2026-11-27）；所有品牌在该主题都无信号的主题行不展示（整行「—」没有信息量）。引擎的 `theme_matrix.themes` 仍是全量主题，收行在 `report.js` 的 `renderSentimentMatrix` 做。
+**竞品情感矩阵（主题 × 品牌，渲染层规则）**：列顺序与情感占比条一致，按各品牌跨平台等权的正向占比从大到小（2026-11-27）；所有品牌在该主题都无信号的主题行不展示（整行「—」没有信息量）。引擎的 `theme_matrix.themes` 仍是全量主题，收行在 `report.js` 的 `renderSentimentMatrix` 做。

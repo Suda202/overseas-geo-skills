@@ -585,7 +585,7 @@ class CoreAggregationTests(unittest.TestCase):
         cell = m["matrix"]["Install"]["A"]
         # 回答 1 内 "no install" 重复只计 1 次 + "zero pipes" → 正 2；gemini 回答 → 负 1
         self.assertEqual((2, 1), (cell["pos"], cell["neg"]))
-        self.assertEqual(("Easy install", "pos", "66.7%"), (cell["top_attribute"], cell["top_dir"], cell["rate"]))
+        self.assertEqual(("Easy install", "pos", "50.0%"), (cell["top_attribute"], cell["top_dir"], cell["rate"]))
         self.assertEqual("—", m["matrix"]["Install"]["B"]["rate"])
         self.assertEqual("", m["matrix"]["Install"]["B"]["top_attribute"])
         self.assertEqual(("Affordable", "pos"), (m["matrix"]["Price"]["B"]["top_attribute"],

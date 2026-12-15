@@ -66,7 +66,7 @@ import geo_presales_core.citations as core_citations  # noqa: E402
 import geo_presales_core.platforms as core_platforms  # noqa: E402
 import geo_presales_core.sentiment as core_sentiment  # noqa: E402
 from geo_presales_core.crawler import answer_validity
-from geo_presales_core.metrics import compute_metrics, question_object_stats, visibility_answers  # noqa: E402
+from geo_presales_core.metrics import compute_metrics, platform_mean, question_object_stats, visibility_answers  # noqa: E402
 from geo_presales_core.shopping import SHOPPING_SCOPE_INTENTS, extract_product_cards, product_field_returned  # noqa: E402
 from geo_presales_core.util import (  # noqa: E402
     normalize_host,
@@ -1069,7 +1069,7 @@ def build_slice(region: str, platform: str, topic: str, config: dict, bank: dict
             for row in sorted(rows, key=lambda r: (-(r["mention_rate"] or 0), r["name"]))
         ],
         "matrix": matrix,
-        "sources": build_sources(metrics, answers, source_limit),
+        "sources": build_sources(answers, source_limit),
         "sentiment": build_sentiment(answers),
         # Shopping GEO 统计块：按平台分开（全部平台切片只给 by_platform，不合池）。
         # 只供统计与下游读取，不进售前 HTML（render_report.slim_for_html 剥掉）。
@@ -1187,12 +1187,11 @@ def _top(ranked: list, limit: int) -> list:
     return ranked[:limit] if limit > 0 else ranked
 
 
-def build_sources(metrics: dict, answers: list[dict],
+def build_sources(answers: list[dict],
                   source_limit: int = DEFAULT_SOURCE_LIMIT) -> dict:
     """引用来源结构：统计全部意图类型的有效回答（Suda 2026-11-07），按筛选收窄。
 
-    核心洞察的引用份额、引用率只看发现＋替代（compute_metrics），这里的总数、引用份额、引用率
-    全部从全部有效回答自己算，不读 metrics["citations"]。
+    核心洞察的引用样本由 compute_metrics 决定；本模块总是用所选切片的全部有效回答。
 
     域名、页面、官网页面三张榜按 source_limit 截取：售前默认 Top 20，售后传 0 出全量
     （Suda 2026-10-19）。渲染层分页展示，不在数据层再截。
@@ -1204,20 +1203,31 @@ def build_sources(metrics: dict, answers: list[dict],
     host_types: dict[str, Counter] = defaultdict(Counter)
     host_domain: dict[str, str] = {}
     raw_page_counts: Counter = Counter()
+    cite_totals: Counter = Counter()
+    cite_groups: dict[tuple, Counter] = defaultdict(Counter)
     official_page_counts: Counter = Counter()
     target_mention_by_answer: dict[str, bool] = {}
     for answer in discovery:
         target_mention_by_answer[answer["answer_id"]] = target_of(answer)["mentioned"]
+        platform = answer.get("engine") or ""
+        cite_totals[platform] += len(answer["citations"])
         for citation in answer["citations"]:
             # 域名计数不看 canonical_url：没有规范化 URL 的引用也有 host，引擎侧同样计入，
             # 这里跳过会让域名份额和渲染层对不上（2026-11-18 修）。
             source_type = citation.get("source_type") or "other"
+            bucket = SOURCE_BUCKET.get(source_type, ("其他", ""))[0]
+            cite_groups["type", bucket][platform] += 1
+            owned = citation.get("matched_official_object_id") == "target"
+            if owned:
+                cite_groups["official", ""][platform] += 1
             domain = core_util.display_domain(citation.get("host") or "", citation.get("registrable_domain")) or ""
             if domain:
                 domain_types[domain][source_type] += 1
+                cite_groups["domain", domain][platform] += 1
                 host = core_util.normalize_host(citation.get("host") or "")
                 if host:
                     host_types[host][source_type] += 1
+                    cite_groups["host", host][platform] += 1
                     host_domain[host] = domain
             canonical = citation.get("canonical_url")
             if not canonical:
@@ -1225,23 +1235,22 @@ def build_sources(metrics: dict, answers: list[dict],
             page_meta.setdefault(canonical, {"type": source_type})
             page_answers[canonical].add(answer["answer_id"])
             raw_page_counts[canonical] += 1
-            if citation.get("matched_official_object_id") == "target":
+            cite_groups["page", canonical][platform] += 1
+            if owned:
                 official_page_counts[canonical] += 1
+                cite_groups["official_page", canonical][platform] += 1
 
-    raw_total = sum(len(answer["citations"]) for answer in discovery)
-    official_raw = sum(1 for answer in discovery for c in answer["citations"]
-                       if c.get("matched_official_object_id") == "target")
+    raw_total = sum(cite_totals.values())
+
+    def share(kind: str, key: str) -> str:
+        counts = cite_groups.get((kind, key), {})
+        return fmt_pct(platform_mean((counts.get(p, 0), total) for p, total in cite_totals.items()))
+
     official_cited = sum(1 for answer in discovery
                          if any(c.get("matched_official_object_id") == "target" for c in answer["citations"]))
 
-    # 引用一律按「实际引用次数」统计：同一 URL 在一篇里被引两次就算两次。份额、挑选、
-    # 排序全部按未去重次数；去重（到回答 / 到 URL）只用于 citation_units.unique_sources
-    # 这类「有多少个不同来源」的信息计数，绝不进任何份额的分子或分母，也不参与排序。
-    bucket_counts: Counter = Counter()
-    for answer in discovery:
-        for citation in answer["citations"]:
-            source_type = citation.get("source_type") or "other"
-            bucket_counts[SOURCE_BUCKET.get(source_type, ("其他", ""))[0]] += 1
+    # 百分比对有引用的平台等权；榜单挑选、排序和计数仍使用未去重的引用次数。
+    bucket_counts = {bucket: sum(cite_groups["type", bucket].values()) for bucket in SOURCE_BUCKET_ORDER}
     # 按引用条数降序展示，数值相同的按固定类别顺序兜底，保证结果稳定可复算。
     types_rows = []
     for bucket in sorted(SOURCE_BUCKET_ORDER, key=lambda name: (-bucket_counts.get(name, 0),
@@ -1249,22 +1258,16 @@ def build_sources(metrics: dict, answers: list[dict],
         count = bucket_counts.get(bucket, 0)
         fill = next(f for name, f in SOURCE_BUCKET.values() if name == bucket)
         types_rows.append([bucket,
-                           fmt_pct(count / raw_total) if raw_total else "—",
+                           share("type", bucket),
                            str(count), fill])
 
-    # 域名引用份额与 KPI 官网引用份额、类别、页面同口径：分子是该域名被引用的
-    # 「未去重次数」，分母是全切片未去重引用总数。core 的 top_domains.answer_count
-    # 是「去重到回答」的数（引用过该域名的回答数），只能用于挑选/排序，不能当分子——
-    # 否则域名被系统性低估（Bewinch 实例：唯一官网域名 bewinch.com 被算成 2.0%，
-    # 而官网引用份额 4.5%，同一件事对不上）。这里改用 domain_types 累加的未去重次数，
-    # 榜单也按未去重次数排（并列按域名字典序，保证可复算）。
+    # 域名、子域、页面都用与 KPI 官网引用份额相同的平台分母；去重数仅作信息展示。
     raw_domain_counts = {d: sum(c.values()) for d, c in domain_types.items()}
     domain_rows = []
     for domain, raw_count in _top(sorted(raw_domain_counts.items(),
                                          key=lambda kv: (-kv[1], kv[0])), source_limit):
         bucket, _ = domain_bucket(domain_types.get(domain))
-        share = raw_count / raw_total if raw_total else None
-        domain_rows.append([domain, fmt_pct(share) if share is not None else "—", bucket])
+        domain_rows.append([domain, share("domain", domain), bucket])
 
     # 第三方阵地用：非「自有网站 / 竞品网站」的来源域名，单独给一份、不参与榜单截断。
     # 原 top8 常被竞品与官网占满，内容规划里的第三方面板会因此空着（2026-09-22 实测）。
@@ -1273,8 +1276,7 @@ def build_sources(metrics: dict, answers: list[dict],
         bucket, majority = domain_bucket(domain_types.get(domain))
         if majority in ("brand_official", "competitor_official"):
             continue
-        share = raw_count / raw_total if raw_total else None
-        third_party_rows.append([domain, fmt_pct(share) if share is not None else "—", bucket])
+        third_party_rows.append([domain, share("domain", domain), bucket])
         if len(third_party_rows) >= 5:
             break
 
@@ -1293,8 +1295,7 @@ def build_sources(metrics: dict, answers: list[dict],
     for domain in sorted(hosts_by_domain):
         for host, raw_count in sorted(hosts_by_domain[domain], key=lambda kv: (-kv[1], kv[0]))[:HOST_ROWS_PER_DOMAIN]:
             bucket, _ = domain_bucket(host_types.get(host))
-            share = raw_count / raw_total if raw_total else None
-            host_rows.append([host, domain, fmt_pct(share) if share is not None else "—", bucket])
+            host_rows.append([host, domain, share("host", host), bucket])
 
     # 页面与官网页面同样按未去重引用次数挑选、排序、算份额（与域名/类别/KPI 一致）。
     # 不用 core 的 top_pages/official_pages——那是「去重到回答」的名次，会让份额大的页排在
@@ -1304,13 +1305,11 @@ def build_sources(metrics: dict, answers: list[dict],
                                source_limit):
         source_type = (page_meta.get(url) or {}).get("type", "other")
         mentioned = any(target_mention_by_answer.get(aid) for aid in page_answers.get(url, ()))
-        share = raw_count / raw_total if raw_total else None
         page_rows.append([url, SOURCE_BUCKET.get(source_type, ("其他", ""))[0],
-                          "提及" if mentioned else "未提及",
-                          fmt_pct(share) if share is not None else "—"])
+                          "提及" if mentioned else "未提及", share("page", url)])
 
     official_rows = [
-        [url, fmt_pct(raw_count / raw_total) if raw_total else "—"]
+        [url, share("official_page", url)]
         for url, raw_count in _top(sorted(official_page_counts.items(), key=lambda kv: (-kv[1], kv[0])),
                                    source_limit)
     ]
@@ -1355,7 +1354,7 @@ def build_sources(metrics: dict, answers: list[dict],
 
     return {
         "total_citations": raw_total,
-        "official_share": fmt_pct(official_raw / raw_total) if raw_total else "—",
+        "official_share": share("official", ""),
         "official_citation_rate": fmt_pct(official_cited / len(discovery)) if discovery else "—",
         "rates": rates,
         "types": types_rows,
@@ -1455,7 +1454,7 @@ def build_records(answers: list[dict], questions: list[dict], topic: str,
             row["citation_rate"] = fmt_pct(target["citation_rate"])
             row["mentioned"] = bool(mentions)
             if mentions:
-                average = sum(target_of(a)["report_rank"] for a in mentions) / len(mentions)
+                average = target["average_rank"]
                 row["rank"] = fmt_num(average)
                 row["position"] = fmt_num(average)
             else:
@@ -1464,10 +1463,9 @@ def build_records(answers: list[dict], questions: list[dict], topic: str,
             # 分题粒度的每个纳入品牌读数，不等于切片级的 competition/matrix：
             # 靠它才能看出「某品牌只在某道题有存在感、在其余题被谁挤掉」。
             row["brands"] = brands
-            # 本题的提及率排名：按提及回答数在全部纳入对象里排并列名次（1,2,2,4）；本品没被提到记「—」
-            counts = {b["object_id"]: b["mention_count"] for b in brands}
-            if counts["target"]:
-                row["mention_rank"] = str(1 + sum(1 for o in objects if counts[o["object_id"]] > counts["target"]))
+            # 按本题等权提及率排并列名次；本品没被提到记「—」。
+            if target["mention_count"]:
+                row["mention_rank"] = str(rank_lookup_of(brands)["target"])
         records.append(row)
     return records
 
@@ -1588,9 +1586,11 @@ def build_meta(case, rows, config, topics, regions, lexicon_status, collect_dir,
         },
         "methodology": {
             "visibility_scope": "所选切片中全部意图类型的有效回答",
-            "share_of_voice_denominator": "提及至少一个纳入品牌的有效提及类回答数（每条只计一次）",
+            "mention_rate_denominator": "每平台提及至少一个纳入品牌的有效回答数",
+            "share_of_voice_denominator": "每平台全部纳入品牌的提及次数（每答每品牌最多一次）",
+            "platform_aggregation": "提及率、声量份额、平均提及位置、引用份额、正负向情感占比按平台先算，有分母的平台等权平均",
             "citation_scope": "所选切片中全部有效回答的引用记录",
-            "region_dimension": "按 (region, platform, topic) 切片分别计算；全平台/全主题切片为池化口径",
+            "region_dimension": "先按切片筛选；同平台汇总选中的地区与主题，再按指标口径跨平台汇总",
             "configured_competitors": "以客户确认版 Case 为准："
                                       + " / ".join(o["canonical_name"] for o in config["objects"]
                                                    if o["role"] == "competitor"),

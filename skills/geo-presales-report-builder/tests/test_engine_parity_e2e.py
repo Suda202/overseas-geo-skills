@@ -54,6 +54,11 @@ def _build(tmp: Path) -> Path:
         for index, ((query, *_), body) in enumerate(zip(QUESTIONS, bodies), 1):
             payload = {"status": "success", "task_result": {"prompt": query, "result_text": body}}
             (folder / f"{index:04d}.json").write_text(json.dumps(payload), encoding="utf-8")
+    # 额外一轮只提竞品：模型样本量不同，能检出先合池再计算。
+    extra = tmp / "collect/scraper.gemini/US/0003-r2.json"
+    extra.write_text(json.dumps({"status": "success", "task_result": {
+        "prompt": QUESTIONS[2][0], "result_text": "Zen Leaf is the better option."
+    }}), encoding="utf-8")
     case = {"品牌": "Acme Matcha", "官方域名": "acme.com", "竞品 1": "Zen Leaf",
             "竞品 1 官网域名": "zenleaf.com", "品类": "matcha powder"}
     (tmp / "case.json").write_text(json.dumps(case, ensure_ascii=False), encoding="utf-8")
@@ -80,15 +85,18 @@ def test_engine_parity_on_built_sample(tmp_path):
     assert data.get("facts"), "build_report_data 应产出 facts"
     assert len(data["slices"]) >= 10, f"切片太少，覆盖不到平台 × 主题 × 意图：{len(data['slices'])}"
 
-    # 6 条有效回答，其中 5 条提过纳入品牌、5 条提过本品；多品牌共现不能撑大分母。
+    # ChatGPT 3/3 + Gemini 2/3 等权；声量则按品牌提及次数 3/7、2/5。
     full = data["slices"]["||"]
     assert full["kpis"]["mention_rate"] == "83.3%"
-    assert full["kpis"]["share_of_voice"] == "100.0%"
+    assert full["kpis"]["share_of_voice"] == "41.4%"
+    assert full["kpis"]["official_share"] == "37.5%"
+    assert full["sources"]["official_share"] == "37.5%"
     by_question = {row["qid"]: row for row in full["records"]}
-    assert by_question[2]["share"] == "100.0%"
+    assert by_question[2]["share"] == "33.3%"
+    assert by_question[3]["mention_rate"] == "75.0%"
     gemini = data["slices"]["|Gemini|"]
     gemini_rows = {row["qid"]: row for row in gemini["records"]}
-    assert gemini_rows[2]["mention_rate"] in {"0%", "0.0%"}
+    assert gemini_rows[2]["mention_rate"] == "—"
     assert gemini_rows[2]["share"] == "—"
 
     result = _parity(data_path)

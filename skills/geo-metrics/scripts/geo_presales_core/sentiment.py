@@ -8,13 +8,17 @@ claims-metrics（sentiment_sentences.py）、售前报告和监测基线的情�
     同一 Attribute 下不同 claim 各计一次；跨回答分别计数；
   * 只认正向、负向两种方向，不设中性；
   * 正向占比 = 正向信号 ÷（正向 + 负向）；
-  * 跨平台先算各平台占比，再对有信号的平台等权平均，无信号平台不补 0；
+  * Profound 等权口径（2026-12-15）：任一汇总、品牌行、主题 × 品牌格、逐题，都先在每个平台内用该平台
+    正向 + 负向信号算正向率、负向率，再对有信号的平台等权平均（升序排序后顺序累加，JS 同法）；
+    无信号平台不补 0，全无信号显示「—」（记录为 None）；计数仍是各平台求和，范围不变；
   * 主题 × 品牌矩阵（theme_brand_matrix）和逐题正负计数（question_signal_counts）也在这里数，
     报告侧只负责装进切片（2026-12-14 从 attach_sentiment.py 挪来）。
 
 报告页面里的多选筛选在浏览器里现算（report-engine.js），用同一套规则，由 check_engine_parity.js 对账。
 """
 from __future__ import annotations
+
+from .metrics import platform_mean
 
 DIRECTIONS = ("positive", "negative")
 
@@ -71,8 +75,24 @@ def claim_signals(claims: list[dict], brands=None) -> list[dict]:
 
 
 def positive_share(pos: int, neg: int) -> str:
+    """单一样本池的正向占比（合计口径）。等权口径用 platform_rates / rate_text。"""
     total = pos + neg
     return f"{pos / total * 100:.1f}%" if total else "—"
+
+
+def platform_rates(by_platform: dict) -> dict:
+    """{平台: (正, 负)} → 等权占比与参与平台数。只有正+负>0 的平台参与。"""
+    pairs = list(by_platform.values())
+    return {
+        "pos": platform_mean((pos, pos + neg) for pos, neg in pairs),
+        "neg": platform_mean((neg, pos + neg) for pos, neg in pairs),
+        "platforms": sum(bool(pos + neg) for pos, neg in pairs),
+    }
+
+
+def rate_text(rate) -> str:
+    """小数 → 「xx.x%」；None → 「—」。"""
+    return "—" if rate is None else f"{rate * 100:.1f}%"
 
 
 def brand_signal_stats(signals: list[dict], brands: list[str]) -> dict:
@@ -93,18 +113,20 @@ def brand_signal_stats(signals: list[dict], brands: list[str]) -> dict:
     for brand in brands:
         pos = sum(v for (b, _a, s), v in per_attr.items() if b == brand and s == "positive")
         neg = sum(v for (b, _a, s), v in per_attr.items() if b == brand and s == "negative")
-        platform_rates = [v["pos"] / (v["pos"] + v["neg"])
-                          for (b, _p), v in sorted(per_platform.items()) if b == brand and v["pos"] + v["neg"]]
+        eq = platform_rates({p: (v["pos"], v["neg"]) for (b, p), v in per_platform.items() if b == brand})
         stats[brand] = {
             "signal_total": pos + neg,
             "positive_signals": pos,
             "negative_signals": neg,
-            "pos_rate": positive_share(pos, neg),
-            "platforms_with_signal": len(platform_rates),
-            "pos_rate_cross_platform": (f"{sum(platform_rates) / len(platform_rates) * 100:.1f}%"
-                                        if platform_rates else "—"),
+            # pos_rate_cross_platform 保留为同值兼容字段。
+            "pos_rate": rate_text(eq["pos"]),
+            "neg_rate": rate_text(eq["neg"]),
+            "platforms_with_signal": eq["platforms"],
+            "pos_rate_cross_platform": rate_text(eq["pos"]),
             "by_platform": {
-                plat: {"positive": v["pos"], "negative": v["neg"], "pos_rate": positive_share(v["pos"], v["neg"])}
+                plat: {"positive": v["pos"], "negative": v["neg"],
+                       "pos_rate": positive_share(v["pos"], v["neg"]),
+                       "neg_rate": positive_share(v["neg"], v["pos"])}
                 for (b, plat), v in sorted(per_platform.items()) if b == brand
             },
             "by_attribute": sorted(
@@ -126,9 +148,13 @@ def theme_brand_matrix(claims: list[dict], brands: list[str]) -> dict:
     claims 传切片内的全部 claim，信号去重在这里做。
     """
     per_brand_attr: dict[tuple, int] = {}
+    per_cell_platform: dict[tuple, dict] = {}   # (品牌, attribute) → {平台: [正, 负]}
     for c in claim_signals(claims, brands):
         key = (c.get("brand"), c.get("attribute") or "", c.get("sentiment"))
         per_brand_attr[key] = per_brand_attr.get(key, 0) + 1
+        slot = 0 if c.get("sentiment") == "positive" else 1
+        per_cell_platform.setdefault((c.get("brand"), c.get("attribute") or ""), {}) \
+            .setdefault(c.get("platform", ""), [0, 0])[slot] += 1
     themes: list[str] = []
     attr_theme: dict = {}
     for c in claims:
@@ -143,16 +169,24 @@ def theme_brand_matrix(claims: list[dict], brands: list[str]) -> dict:
                     if b == brand and attr_theme.get(a) == theme]
             if not rows:
                 matrix[theme][brand] = {"pos": 0, "neg": 0, "top_attribute": "",
-                                        "top_count": 0, "top_dir": "", "rate": "—"}
+                                        "top_count": 0, "top_dir": "", "rate": "—", "neg_rate": "—"}
                 continue
             top = max(rows, key=lambda r: (r[2], r[0]))
             pos = sum(v for _a, s, v in rows if s == "positive")
             neg = sum(v for _a, s, v in rows if s == "negative")
+            cell_platform: dict[str, list] = {}
+            for a in {r[0] for r in rows}:
+                for plat, (pp, nn) in per_cell_platform.get((brand, a), {}).items():
+                    acc = cell_platform.setdefault(plat, [0, 0])
+                    acc[0] += pp
+                    acc[1] += nn
+            eq = platform_rates(cell_platform)
             matrix[theme][brand] = {
                 "pos": pos, "neg": neg,
                 "top_attribute": top[0], "top_count": top[2],
                 "top_dir": "pos" if top[1] == "positive" else "neg",
-                "rate": positive_share(pos, neg),
+                "rate": rate_text(eq["pos"]),
+                "neg_rate": rate_text(eq["neg"]),
             }
     return {"themes": themes, "brands": list(brands), "matrix": matrix}
 
@@ -172,4 +206,31 @@ def question_signal_counts(claims: list[dict], brands: list[str]) -> dict:
         table = out.setdefault(c.get("brand"), {})
         for key in ((region, platform, qid), (region, "", qid), ("", platform, qid), ("", "", qid)):
             table.setdefault(key, [0, 0])[slot] += 1
+    return out
+
+
+def question_signal_rates(claims: list[dict], brands: list[str]) -> dict:
+    """逐题等权口径：{品牌: {(地区, 平台, 题号): {"pos": 小数|None, "neg": 小数|None, "counts": [正, 负]}}}。
+
+    键的四种粒度同 question_signal_counts。池化平台（平台留空）时，先把每个平台内该题的正负数
+    （池化地区则跨地区求和）算成该平台的正向率、负向率，再对有信号的平台等权平均；
+    单平台键就是该平台自己的占比。counts 仍是求和计数。
+    """
+    per: dict[str, dict[tuple, dict[str, list]]] = {}
+    for c in claim_signals(claims, brands):
+        region, platform = c.get("region", ""), c.get("platform", "")
+        qid = str(c.get("question_id") or "").zfill(4)
+        slot = 0 if c.get("sentiment") == "positive" else 1
+        table = per.setdefault(c.get("brand"), {})
+        for key in ((region, platform, qid), (region, "", qid), ("", platform, qid), ("", "", qid)):
+            table.setdefault(key, {}).setdefault(platform, [0, 0])[slot] += 1
+    out: dict[str, dict] = {}
+    for brand, table in per.items():
+        out[brand] = {}
+        for key, plats in table.items():
+            eq = platform_rates({p: tuple(v) for p, v in plats.items()})
+            out[brand][key] = {
+                "pos": eq["pos"], "neg": eq["neg"],
+                "counts": [sum(v[0] for v in plats.values()), sum(v[1] for v in plats.values())],
+            }
     return out

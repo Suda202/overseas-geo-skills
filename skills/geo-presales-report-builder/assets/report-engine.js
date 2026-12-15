@@ -95,34 +95,47 @@
       }
       return [];
     }
-    function mentionedSet(a) {
-      var m = {};
-      a.m.forEach(function (x) { m[x[0]] = x[1]; });
-      return m;
+    // 等权平均各平台读数；有分母的 0 计入，无分母的不参与。
+    function platformMean(models, numerator, denominator) {
+      var rates = [];
+      models.forEach(function (model) {
+        var d = denominator(model);
+        if (d) rates.push(numerator(model) / d);
+      });
+      rates.sort(function (a, b) { return a - b; });
+      return rates.length ? rates.reduce(function (sum, n) { return sum + n; }, 0) / rates.length : null;
     }
 
-    // ---------- 品牌行（build_slice rows） ----------
+    // 切片与逐题明细共用品牌公式，调用方决定样本范围。
     function objectRows(answers) {
-      var vis = visibility(answers);
-      var counts = OBJ.map(function () { return 0; });
-      var ranks = OBJ.map(function () { return []; });
-      var cites = 0, own = OBJ.map(function () { return 0; });
-      vis.forEach(function (a) {
+      var models = new Map(), counts = OBJ.map(function () { return 0; });
+      var cited = OBJ.map(function () { return 0; });
+      function zeros() { return OBJ.map(function () { return 0; }); }
+      answers.forEach(function (a) {
+        if (!models.has(a.p)) models.set(a.p, { branded: 0, entries: 0, cites: 0,
+          counts: zeros(), rankSum: zeros(), rankN: zeros(), own: zeros() });
+        var m = models.get(a.p), owners = new Set();
+        if (a.m.length) m.branded += 1;
+        m.entries += a.m.length;
         a.m.forEach(function (x) {
           counts[x[0]] += 1;
-          if (x[1] !== null && x[1] !== undefined) ranks[x[0]].push(x[1]);
+          m.counts[x[0]] += 1;
+          if (x[1]) { m.rankSum[x[0]] += x[1]; m.rankN[x[0]] += 1; }
         });
-        a.c.forEach(function (c) { cites += 1; if (c[0] >= 0) own[c[0]] += 1; });
+        m.cites += a.c.length;
+        a.c.forEach(function (c) { if (c[0] >= 0) { m.own[c[0]] += 1; owners.add(c[0]); } });
+        owners.forEach(function (i) { cited[i] += 1; });
       });
-      var brandedAnswers = vis.filter(function (a) { return a.m.length > 0; }).length;
       return OBJ.map(function (o, i) {
+        function n(m) { return m.counts[i]; }
         return {
           index: i, role: o.role, name: o.name, domain: o.domain,
-          topics: o.topics || [],
-          mention_rate: vis.length ? counts[i] / vis.length : null,
-          share_of_voice: brandedAnswers ? counts[i] / brandedAnswers : null,
-          average_rank: ranks[i].length ? ranks[i].reduce(function (s, v) { return s + v; }, 0) / ranks[i].length : null,
-          citation_share: cites ? own[i] / cites : null
+          topics: o.topics || [], mention_count: counts[i],
+          mention_rate: platformMean(models, n, function (m) { return m.branded; }),
+          share_of_voice: platformMean(models, n, function (m) { return m.entries; }),
+          average_rank: platformMean(models, function (m) { return m.rankSum[i]; }, function (m) { return m.rankN[i]; }),
+          citation_share: platformMean(models, function (m) { return m.own[i]; }, function (m) { return m.cites; }),
+          citation_rate: answers.length ? cited[i] / answers.length : null
         };
       });
     }
@@ -145,8 +158,8 @@
 
     function slice(sel) {
       var answers = pick(sel);
-      var rows = objectRows(answers);
       var vis = visibility(answers);
+      var rows = objectRows(vis);
       // 配置竞品可挂在指定主题上（facts.objects[].topics）；选中的主题里只展示本线竞品。
       // 没选主题（全部 / 只选了意图类型）时展示全部配置竞品（2026-11-11 放开 3 个上限）。
       var selTopics = (sel.topics && sel.topics.length) ? sel.topics : [];
@@ -187,7 +200,7 @@
       var platforms = sel.platforms && sel.platforms.length
         ? (META.platforms || []).filter(function (p) { return sel.platforms.indexOf(p) >= 0; }) : (META.platforms || []);
       var perPlat = platforms.map(function (p) {
-        return objectRows(answers.filter(function (a) { return a.p === p; }));
+        return objectRows(visibility(answers.filter(function (a) { return a.p === p; })));
       });
       var matrix = { platforms: platforms, mention: [], share: [], rank: [], sent: [], official: [] };
       byMention.forEach(function (r) {
@@ -200,20 +213,14 @@
         matrix.official.push(row(function (x) { return pctNum(x.citation_share); }));
       });
       var target = rows[TARGET];
-      var visCites = 0, visOwn = 0, visCited = 0;
-      vis.forEach(function (a) {
-        var hit = false;
-        a.c.forEach(function (c) { visCites += 1; if (c[0] === TARGET) { visOwn += 1; hit = true; } });
-        if (hit) visCited += 1;
-      });
       return {
         kpis: {
           mention_rate: fmtPct(target.mention_rate),
           mention_rank: String(ranks[TARGET] !== undefined ? ranks[TARGET] : rows.length),
           share_of_voice: fmtPct(target.share_of_voice),
           average_rank: fmtNum(target.average_rank),
-          official_share: visCites ? fmtPct(visOwn / visCites) : "—",
-          official_citation_rate: vis.length ? fmtPct(visCited / vis.length) : "—"
+          official_share: fmtPct(target.citation_share),
+          official_citation_rate: fmtPct(target.citation_rate)
         },
         competition: { mention: mentionRows, share: shareValues, rank: rankRows },
         // 可见度与情感共用的展示品牌（与 competition.mention 同集，按提及率降序）。
@@ -235,21 +242,39 @@
       var HOST_ROWS_PER_DOMAIN = 5;
       var domainTypes = new Map(), hostTypes = new Map(), hostDomain = {};
       var pageMeta = {}, pageAnswers = {}, pageCounts = {}, officialCounts = {};
-      var rawTotal = 0, officialRaw = 0, officialCited = 0, bucketCounts = {}, tableRows = 0, unique = {};
+      var rawTotal = 0, officialCited = 0, bucketCounts = {}, tableRows = 0, unique = {};
       var domainAnswers = {}, hostAnswers = {}, typeAnswers = {};
+      var models = new Map();
+      function hitGroup(model, kind, key) {
+        var group = model.groups[kind];
+        group.set(key, (group.get(key) || 0) + 1);
+      }
       answers.forEach(function (a, ai) {
+        if (!models.has(a.p)) models.set(a.p, { total: 0, official: 0, groups: {
+          type: new Map(), domain: new Map(), host: new Map(), page: new Map(), officialPage: new Map()
+        } });
+        var model = models.get(a.p);
+        model.total += a.c.length;
         var hit = false;
         a.c.forEach(function (c) {
           rawTotal += 1;
           var domain = F.domains[c[1]];
           var bucket = BUCKET[c[2]];
           bucketCounts[bucket] = (bucketCounts[bucket] || 0) + 1;
-          if (c[0] === TARGET) { officialRaw += 1; hit = true; }
+          hitGroup(model, "type", bucket);
+          if (c[0] === TARGET) { model.official += 1; hit = true; }
           if (c[4]) tableRows += 1;
-          if (domain) (domainAnswers[domain] = domainAnswers[domain] || {})[ai] = 1;
+          if (domain) {
+            (domainAnswers[domain] = domainAnswers[domain] || {})[ai] = 1;
+            if (!domainTypes.has(domain)) domainTypes.set(domain, new Map());
+            var m = domainTypes.get(domain);
+            m.set(c[2], (m.get(c[2]) || 0) + 1);
+            hitGroup(model, "domain", domain);
+          }
           var host = (c[5] !== undefined && c[5] >= 0) ? ((F.hosts || [])[c[5]] || "") : "";
           if (host) {
             hostDomain[host] = domain || "";
+            hitGroup(model, "host", host);
             (hostAnswers[host] = hostAnswers[host] || {})[ai] = 1;
             if (!hostTypes.has(host)) hostTypes.set(host, new Map());
             var hmap = hostTypes.get(host);
@@ -259,24 +284,26 @@
           if (c[3] < 0) return;
           var url = F.urls[c[3]];
           unique[url] = 1;
-          if (domain) {
-            if (!domainTypes.has(domain)) domainTypes.set(domain, new Map());
-            var m = domainTypes.get(domain);
-            m.set(c[2], (m.get(c[2]) || 0) + 1);
-          }
           if (!(url in pageMeta)) pageMeta[url] = c[2];
           (pageAnswers[url] = pageAnswers[url] || {})[ai] = 1;
           pageCounts[url] = (pageCounts[url] || 0) + 1;
-          if (c[0] === TARGET) officialCounts[url] = (officialCounts[url] || 0) + 1;
+          hitGroup(model, "page", url);
+          if (c[0] === TARGET) {
+            officialCounts[url] = (officialCounts[url] || 0) + 1;
+            hitGroup(model, "officialPage", url);
+          }
         });
         if (hit) officialCited += 1;
       });
-      function share(n) { return rawTotal ? fmtPct(n / rawTotal) : "—"; }
+      function share(kind, key) {
+        return fmtPct(platformMean(models, function (m) { return m.groups[kind].get(key) || 0; },
+          function (m) { return m.total; }));
+      }
       var order = F.bucket_order || [];
       var types = order.slice().sort(function (a, b) {
         return ((bucketCounts[b] || 0) - (bucketCounts[a] || 0)) || (order.indexOf(a) - order.indexOf(b));
       }).map(function (name) {
-        return [name, share(bucketCounts[name] || 0), String(bucketCounts[name] || 0), (F.bucket_fill || {})[name] || ""];
+        return [name, share("type", name), String(bucketCounts[name] || 0), (F.bucket_fill || {})[name] || ""];
       });
       var SOURCE_SHORT = {"自有网站": "自有", "竞品网站": "竞品", "媒体网站": "媒体", "社交平台": "社交",
                           "新闻稿平台": "新闻稿", "机构网站": "机构", "其他": "其他"};
@@ -302,12 +329,12 @@
         domainCounts.push([d, n]);
       });
       domainCounts.sort(function (a, b) { return (b[1] - a[1]) || cmp(a[0], b[0]); });
-      var domainRows = top(domainCounts).map(function (x) { return [x[0], share(x[1]), domainBucket(x[0])]; });
+      var domainRows = top(domainCounts).map(function (x) { return [x[0], share("domain", x[0]), domainBucket(x[0])]; });
       var thirdParty = [];
       domainCounts.forEach(function (x) {
         var majority = domainMajority(x[0]);
         if (thirdParty.length >= 5 || majority === "自有网站" || majority === "竞品网站") return;
-        thirdParty.push([x[0], share(x[1]), domainBucket(x[0])]);
+        thirdParty.push([x[0], share("domain", x[0]), domainBucket(x[0])]);
       });
       var mentionedAt = answers.map(function (a) { return a.m.some(function (x) { return x[0] === TARGET; }); });
       // 子域层（2026-12-10）：域名榜按可注册域名，子域挂在所属域名下展开；每个域名最多 5 个。
@@ -324,7 +351,7 @@
         Object.keys(byDomain).sort(cmp).forEach(function (d) {
           byDomain[d].sort(function (a, b) { return (b[1] - a[1]) || cmp(a[0], b[0]); })
             .slice(0, HOST_ROWS_PER_DOMAIN)
-            .forEach(function (x) { hostRows.push([x[0], d, share(x[1]), hostBucketOf(x[0])]); });
+            .forEach(function (x) { hostRows.push([x[0], d, share("host", x[0]), hostBucketOf(x[0])]); });
         });
         function hostBucketOf(host) {
           var m = hostTypes.get(host), best = "其他", bestN = -1;
@@ -343,9 +370,9 @@
       }
       var pageRows = top(sortedCounts(pageCounts)).map(function (x) {
         var mentioned = Object.keys(pageAnswers[x[0]] || {}).some(function (ai) { return mentionedAt[ai]; });
-        return [x[0], BUCKET[pageMeta[x[0]]] || "其他", mentioned ? "提及" : "未提及", share(x[1])];
+        return [x[0], BUCKET[pageMeta[x[0]]] || "其他", mentioned ? "提及" : "未提及", share("page", x[0])];
       });
-      var officialRows = top(sortedCounts(officialCounts)).map(function (x) { return [x[0], share(x[1])]; });
+      var officialRows = top(sortedCounts(officialCounts)).map(function (x) { return [x[0], share("officialPage", x[0])]; });
       function rate(set) { return answers.length ? fmtPct(Object.keys(set || {}).length / answers.length) : "—"; }
       var rates = { types: {}, domains: {}, subdomains: {}, pages: {} };
       types.forEach(function (r) { rates.types[r[0]] = rate(typeAnswers[r[0]]); });
@@ -354,7 +381,7 @@
       pageRows.concat(officialRows).forEach(function (r) { rates.pages[r[0]] = rate(pageAnswers[r[0]]); });
       return {
         total_citations: rawTotal,
-        official_share: rawTotal ? fmtPct(officialRaw / rawTotal) : "—",
+        official_share: fmtPct(platformMean(models, function (m) { return m.official; }, function (m) { return m.total; })),
         official_citation_rate: answers.length ? fmtPct(officialCited / answers.length) : "—",
         rates: rates, types: types, domains: domainRows, subdomains: hostRows, third_party_domains: thirdParty,
         pages: pageRows, official_pages: officialRows,
@@ -368,27 +395,36 @@
       if (sel.platforms && sel.platforms.length && sel.platforms.indexOf(INTERNAL_TO_LABEL[c.p]) < 0) return false;
       return qOk(sel, c.q);
     }
-    function rateText(pos, neg) { var t = pos + neg; return t ? pyFixed(pos / t * 100, 1) + "%" : "—"; }
+    function countSignal(models, c) {
+      if (!models.has(c.p)) models.set(c.p, { positive: 0, negative: 0 });
+      models.get(c.p)[c.d] += 1;
+    }
+    function signalShare(models, direction) {
+      return platformMean(models || new Map(), function (m) { return m[direction]; },
+        function (m) { return m.positive + m.negative; });
+    }
+    function signalKey(c) { return [c.b, c.r, c.p, c.k, c.t, c.d].join("\u0001"); }
     function sentiment(sel) {
       if (!SENT || !CLAIMS.length) return {};
       var claims = CLAIMS.filter(function (c) { return claimOk(sel, c); });
       var brands = SENT.brands || [], target = SENT.target;
-      var seen = {}, perAttr = new Map(), perTheme = new Map(), perPlatform = new Map();
+      var seen = new Set(), perAttr = new Map(), perTheme = new Map(), byBrandModel = new Map();
       function bump(map, key, extra) {
         if (!map.has(key)) map.set(key, extra);
         map.get(key).v += 1;
       }
       claims.forEach(function (c) {
         if (brands.indexOf(c.b) < 0) return;
-        var key = [c.b, c.r, c.p, c.k, c.t, c.d].join("\u0001");
-        if (seen[key]) return;
-        seen[key] = 1;
         if (c.d !== "positive" && c.d !== "negative") return;
-        var pk = c.b + "\u0001" + c.p;
-        if (!perPlatform.has(pk)) perPlatform.set(pk, { b: c.b, pos: 0, neg: 0 });
-        perPlatform.get(pk)[c.d === "positive" ? "pos" : "neg"] += 1;
+        var key = signalKey(c);
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (!byBrandModel.has(c.b)) byBrandModel.set(c.b, new Map());
+        countSignal(byBrandModel.get(c.b), c);
         bump(perAttr, [c.b, c.a, c.d].join("\u0001"), { b: c.b, a: c.a, s: c.d, v: 0 });
-        bump(perTheme, [c.b, c.h, c.d].join("\u0001"), { b: c.b, t: c.h, s: c.d, v: 0 });
+        var themeKey = JSON.stringify([c.b, c.h]);
+        if (!perTheme.has(themeKey)) perTheme.set(themeKey, new Map());
+        countSignal(perTheme.get(themeKey), c);
       });
       var byBrand = {};
       brands.forEach(function (b) {
@@ -399,7 +435,8 @@
           attrs.push({ attribute: x.a, sentiment: x.s, occurrence: x.v });
         });
         attrs.sort(function (x, y) { return (y.occurrence - x.occurrence) || cmp(x.attribute, y.attribute); });
-        byBrand[b] = { signal_total: pos + neg, positive_signals: pos, negative_signals: neg, pos_rate: rateText(pos, neg), by_attribute: attrs };
+        byBrand[b] = { signal_total: pos + neg, positive_signals: pos, negative_signals: neg, pos_rate: fmtPct(signalShare(byBrandModel.get(b), "positive")),
+          neg_rate: fmtPct(signalShare(byBrandModel.get(b), "negative")), by_attribute: attrs };
       });
       var themes = [], attrTheme = {};
       claims.forEach(function (c) {
@@ -413,7 +450,7 @@
           var rows = [];
           perAttr.forEach(function (x) { if (x.b === b && attrTheme[x.a] === theme) rows.push(x); });
           if (!rows.length) {
-            matrix[theme][b] = { pos: 0, neg: 0, top_attribute: "", top_count: 0, top_dir: "", rate: "—" };
+            matrix[theme][b] = { pos: 0, neg: 0, top_attribute: "", top_count: 0, top_dir: "", rate: "—", neg_rate: "—" };
             return;
           }
           var top = rows[0];
@@ -421,7 +458,9 @@
           var pos = 0, neg = 0;
           rows.forEach(function (x) { if (x.s === "positive") pos += x.v; else neg += x.v; });
           matrix[theme][b] = { pos: pos, neg: neg, top_attribute: top.a, top_count: top.v,
-            top_dir: top.s === "positive" ? "pos" : "neg", rate: rateText(pos, neg) };
+            top_dir: top.s === "positive" ? "pos" : "neg",
+            rate: fmtPct(signalShare(perTheme.get(JSON.stringify([b, theme])), "positive")),
+            neg_rate: fmtPct(signalShare(perTheme.get(JSON.stringify([b, theme])), "negative")) };
         });
       });
       var ts = byBrand[target] || { by_attribute: [] };
@@ -446,8 +485,8 @@
         });
       return {
         metric_basis: "claim_signals",
-        summary: { total: pos + neg, pos: pos, neu: 0, neg: neg, pos_rate: rateText(pos, neg),
-          neg_rate: pos + neg ? rateText(neg, pos) : "—" },
+        summary: { total: pos + neg, pos: pos, neu: 0, neg: neg, pos_rate: fmtPct(signalShare(byBrandModel.get(target), "positive")),
+          neg_rate: fmtPct(signalShare(byBrandModel.get(target), "negative")) },
         claims: { pos: groups("positive"), neg: groups("negative") },
         by_brand: byBrand,
         matrix: { columns: ["正向情感占比", "正向信号", "负向信号"], rows: matrixRows },
@@ -455,22 +494,21 @@
       };
     }
 
-    // 明细列：目标品牌按 (地区, 平台, 回答, claim) 去重；品牌对比按品牌再去重（attach_sentiment main）
-    var recordSignals = null;
-    function signals() {
-      if (recordSignals || !SENT) return recordSignals || [];
-      var seenT = {}, seenB = {};
-      recordSignals = [];
+    // 明细使用与汇总相同的品牌、回答、claim 文本和方向去重键。
+    function recordSentiment(sel) {
+      var seen = new Set(), byQuestion = new Map();
       CLAIMS.forEach(function (c) {
-        if (c.d !== "positive" && c.d !== "negative") return;
-        var base = [c.r, c.p, c.k, c.t].join("\u0001");
-        if (c.b === SENT.target && !seenT[base]) { seenT[base] = 1; recordSignals.push({ c: c, kind: "target" }); }
-        if ((SENT.brands || []).indexOf(c.b) >= 0 && !seenB[c.b + "\u0001" + base]) {
-          seenB[c.b + "\u0001" + base] = 1;
-          recordSignals.push({ c: c, kind: "brand" });
-        }
+        if (!claimOk(sel, c) || (c.d !== "positive" && c.d !== "negative")) return;
+        if (c.b !== SENT.target && (SENT.brands || []).indexOf(c.b) < 0) return;
+        var key = signalKey(c);
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (!byQuestion.has(c.q)) byQuestion.set(c.q, new Map());
+        var byBrand = byQuestion.get(c.q);
+        if (!byBrand.has(c.b)) byBrand.set(c.b, new Map());
+        countSignal(byBrand.get(c.b), c);
       });
-      return recordSignals;
+      return byQuestion;
     }
 
     // ---------- 问题明细（build_records） ----------
@@ -478,9 +516,7 @@
       var byQ = {};
       answers.forEach(function (a) { (byQ[a.q] = byQ[a.q] || []).push(a); });
       var sentQ = SENT ? (SENT.record_qids || []) : [];
-      var sig = SENT ? signals().filter(function (x) {
-        return inSel(sel.regions, x.c.r) && (!sel.platforms || !sel.platforms.length || sel.platforms.indexOf(INTERNAL_TO_LABEL[x.c.p]) >= 0);
-      }) : [];
+      var sig = SENT ? recordSentiment(sel) : new Map();
       // 题库按市场写（同一句提示词可能只在某一个市场），选地区/平台后没有回答的题
       // 不应出现在明细里，否则筛选后条数不变（2026-11-11 实测）。
       return (META.questions || []).filter(function (q) {
@@ -493,53 +529,25 @@
           mention_rate: "—", rank: "—", mention_rank: "—", position: "—", share: "—",
           citation_share: "—", citation_rate: "—", sentiment: null, mentioned: null, brands: [] };
         if (valid.length) {
-          var counts = OBJ.map(function () { return 0; }), rankSum = OBJ.map(function () { return 0; }), rankN = OBJ.map(function () { return 0; });
-          var own = OBJ.map(function () { return 0; }), cited = OBJ.map(function () { return 0; });
-          var citeTotal = 0, brandedAnswers = 0, targetRanks = [];
-          valid.forEach(function (a) {
-            if (a.m.length) brandedAnswers += 1;
-            var owners = {};
-            a.c.forEach(function (c) { citeTotal += 1; if (c[0] >= 0) { own[c[0]] += 1; owners[c[0]] = 1; } });
-            Object.keys(owners).forEach(function (i) { cited[i] += 1; });
-            a.m.forEach(function (x) {
-              counts[x[0]] += 1;
-              if (x[1]) { rankSum[x[0]] += x[1]; rankN[x[0]] += 1; }
-              if (x[0] === TARGET) targetRanks.push(x[1]);
-            });
-          });
-          row.mention_rate = fmtPct(counts[TARGET] / valid.length);
-          row.share = brandedAnswers ? fmtPct(counts[TARGET] / brandedAnswers) : "—";
-          row.citation_share = citeTotal ? fmtPct(own[TARGET] / citeTotal) : "—";
-          row.citation_rate = fmtPct(cited[TARGET] / valid.length);
-          row.mentioned = counts[TARGET] > 0;
-          if (targetRanks.length) {
-            var avg = targetRanks.reduce(function (s, v) { return s + v; }, 0) / targetRanks.length;
-            row.rank = fmtNum(avg);
-            row.position = fmtNum(avg);
-          } else {
-            row.rank = String(OBJ.length);
-          }
-          row.brands = OBJ.map(function (o, i) {
-            return { name: o.name, role: o.role, mention_count: counts[i], mention_rate: counts[i] / valid.length,
-              share_of_voice: brandedAnswers ? counts[i] / brandedAnswers : null,
-              average_rank: rankN[i] ? rankSum[i] / rankN[i] : null,
-              citation_share: citeTotal ? own[i] / citeTotal : null, citation_rate: cited[i] / valid.length };
-          });
-          if (counts[TARGET]) {
-            row.mention_rank = String(1 + counts.filter(function (n) { return n > counts[TARGET]; }).length);
-          }
+          row.brands = objectRows(valid);
+          var target = row.brands[TARGET];
+          row.mention_rate = fmtPct(target.mention_rate);
+          row.share = fmtPct(target.share_of_voice);
+          row.citation_share = fmtPct(target.citation_share);
+          row.citation_rate = fmtPct(target.citation_rate);
+          row.mentioned = target.mention_count > 0;
+          row.position = fmtNum(target.average_rank);
+          row.rank = row.mentioned ? row.position : String(OBJ.length);
+          if (row.mentioned) row.mention_rank = String(rankLookup(row.brands)[TARGET]);
         }
         if (SENT && sentQ.indexOf(qid) >= 0) {
-          var tp = 0, tn = 0, bp = {}, bn = {};
-          sig.forEach(function (x) {
-            if (x.c.q !== qid) return;
-            var pos = x.c.d === "positive";
-            if (x.kind === "target") { if (pos) tp += 1; else tn += 1; }
-            else { bp[x.c.b] = (bp[x.c.b] || 0) + (pos ? 1 : 0); bn[x.c.b] = (bn[x.c.b] || 0) + 1; }
-          });
-          row.sentiment = tp + tn ? pyFixed(tp * 100 / (tp + tn), 1) + "%" : null;
+          var byBrand = sig.get(qid) || new Map();
+          var rate = signalShare(byBrand.get(SENT.target), "positive");
+          row.sentiment = rate === null ? null : fmtPct(rate);
           row.brand_sentiment = {};
-          Object.keys(bn).forEach(function (b) { row.brand_sentiment[b] = pyFixed(bp[b] * 100 / bn[b], 1) + "%"; });
+          byBrand.forEach(function (models, b) {
+            if ((SENT.brands || []).indexOf(b) >= 0) row.brand_sentiment[b] = fmtPct(signalShare(models, "positive"));
+          });
         }
         return row;
       });

@@ -79,7 +79,8 @@ Object.keys(DATA.slices).forEach(function (key) {
     (pt.themes || []).forEach(function (t) {
       Object.keys((pt.matrix || {})[t] || {}).forEach(function (b) {
         var a = pt.matrix[t][b], c = ((mt.matrix || {})[t] || {})[b] || {};
-        eq(key, "sentiment.theme_matrix." + t + "." + b, [c.pos, c.neg, c.rate, c.top_attribute, c.top_dir], [a.pos, a.neg, a.rate, a.top_attribute, a.top_dir]);
+        eq(key, "sentiment.theme_matrix." + t + "." + b, [c.pos, c.neg, c.rate, c.neg_rate, c.top_attribute, c.top_dir],
+          [a.pos, a.neg, a.rate, a.neg_rate, a.top_attribute, a.top_dir]);
       });
     });
   }

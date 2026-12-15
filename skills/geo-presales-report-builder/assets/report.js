@@ -312,11 +312,11 @@
     var el = document.getElementById("overviewKpis");
     if (!el) return;
     var items = [
-      ["提及率", k.mention_rate, "提到监测对象的回答 ÷ 有效回答。全部意图类型都算，要看某类题用上方筛选。"],
+      ["提及率", k.mention_rate, "提到监测对象的回答数 ÷ 提到至少一个纳入品牌的回答数。各平台分别计算，再等权平均。"],
       ["提及率排名", k.mention_rank, "按提及率由高到低在当前品牌集合中的位置。"],
-      ["声量份额", k.share_of_voice, "提及监测对象的回答数 ÷ 提及至少一个纳入品牌的回答数。同一条回答只计一次，各品牌占比可重叠。"],
-      ["平均提及位置", k.average_rank, "监测对象被提及时在回答里的平均位置，数值越小越靠前。"],
-      ["引用份额", k.official_share, "指向监测对象官网的引用次数 ÷ 全部引用次数。"],
+      ["声量份额", k.share_of_voice, "监测对象的提及次数 ÷ 所有纳入品牌的提及次数。每答每个品牌最多计一次；各平台分别计算，再等权平均。"],
+      ["平均提及位置", k.average_rank, "各平台先平均每次提及的首次出现位置，再对提到监测对象的平台等权平均。数值越小越靠前。"],
+      ["引用份额", k.official_share, "指向监测对象官网的引用次数 ÷ 全部引用次数。各平台分别计算，再对有引用的平台等权平均。"],
       ["引用率", k.official_citation_rate, "正文至少引用一次监测对象官网的回答 ÷ 有效回答。一条回答引用多次只算一次。"]
     ];
     var shop = shoppingKpi(slice);
@@ -392,7 +392,7 @@
           '" style="width:' + (value == null ? 0 : Number(value)) + '%"></div></div>' +
           '<b class="bar-val">' + esc(label) + '</b></div>';
       }).join("") : emptyRow("没有提及纳入品牌的回答");
-      shareEl.innerHTML = '<p class="voice-share-note">在提及品牌的回答中，各品牌出现的比例。合计可超过 100%。</p>' +
+      shareEl.innerHTML = '<p class="voice-share-note">各品牌在全部品牌提及次数中所占的份额。每条回答中，每个品牌最多计一次。</p>' +
         '<div class="bar-list voice-share-bars">' + rows + '</div>';
     }
 
@@ -670,7 +670,7 @@
     var el = document.getElementById("sentimentRates");
     if (el) {
       var intro = "<h3>" + esc((META.brand || "") + " 的正负向表达") + "</h3>";
-      var basisNote = "";
+      var basisNote = '<p class="voice-share-note">各平台分别计算正负向观点的占比，再对有观点的平台等权平均。</p>';
       el.innerHTML = intro +
         bucket("正向", summary.pos_rate, "pos", claims.pos || []) +
         bucket("负向", summary.neg_rate, "neg", claims.neg || []) +
@@ -1187,7 +1187,7 @@
     var open = brands.filter(function (b) { return b.role !== "target" && b.role !== "competitor" && b.mention_count; })
       .sort(function (a, b) { return b.mention_count - a.mention_count; });
     var shown = core.concat(open).slice(0, 8).sort(function (a, b) {
-      return (b.mention_count - a.mention_count) || ((a.role === "target") ? 1 : -1);
+      return ((b.mention_rate || 0) - (a.mention_rate || 0)) || ((b.role === "target") - (a.role === "target"));
     });
     function pct(v) { return v === null || v === undefined ? "—" : (v === 0 ? "0%" : (v * 100).toFixed(1) + "%"); }
     // 列同问题明细（排名不放：表本身按提及率排序）；全部意图类型都出提及类三列（Suda 2026-11-23）
@@ -1198,7 +1198,7 @@
       shown.map(function (b) {
         var miss = !b.mention_count;
         return "<tr" + (b.role === "target" ? ' class="self"' : "") + "><td>" + esc(displayBrand(b.name)) + (b.role === "target" ? " ★" : "") + "</td>" +
-          "<td>" + (miss ? '<span class="miss">未提及</span>' : pct(b.mention_rate)) + "</td><td>" + pct(b.share_of_voice) +
+          "<td>" + (b.mention_rate == null ? "—" : miss ? '<span class="miss">未提及</span>' : pct(b.mention_rate)) + "</td><td>" + pct(b.share_of_voice) +
             "</td><td>" + (b.average_rank ? b.average_rank.toFixed(1) : "—") + "</td>" +
           "<td>" + pct(b.citation_share) + "</td><td>" + pct(b.citation_rate) + "</td>" +
           (HAS_SENTIMENT ? "<td>" + esc(bs[b.name] || "—") + "</td>" : "") + "</tr>";

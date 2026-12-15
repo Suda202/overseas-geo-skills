@@ -151,54 +151,88 @@ def visibility_answers(config: dict, valid_answers: list[dict]) -> list[dict]:
     return []
 
 
-def question_object_stats(valid_answers: list[dict], objects: list[dict]) -> list[dict]:
-    """一道题（或任意一小组回答）里每个纳入对象的读数，不按意图筛样本，逐题明细用。
+def platform_mean(pairs) -> float | None:
+    """同一指标在有分母的平台间等权平均；有分母时，分子为 0 也计入。"""
+    rates = sorted(n / d for n, d in pairs if d)
+    if not rates:
+        return None
+    total = 0.0
+    for rate in rates:
+        total += rate
+    return total / len(rates)
 
-    提及率 = 提及该对象的回答 ÷ 有效回答；声量 = 该对象提及回答数 ÷ 提及任一纳入品牌的回答数；
-    平均位置只算有名次的提及；引用份额 = 指向该对象官网的引用次数 ÷ 全部引用次数（未去重）；
-    引用率 = 正文至少引用一次该对象官网的回答 ÷ 有效回答。
-    """
-    n = len(valid_answers)
-    counts: Counter = Counter()
-    rank_sum: dict[str, float] = defaultdict(float)
-    rank_n: Counter = Counter()
-    own_cites: Counter = Counter()
-    cited_answers: Counter = Counter()
-    citation_total = 0
+
+def _platform_measure(pairs: dict, *, rank: bool = False) -> dict:
+    raw = platform_mean(pairs.values())
+    # 保留原始计数供审计。跨平台 raw 不能用这两个总数相除，口径由 aggregation 标明。
+    return {
+        "numerator": sum(n for n, _ in pairs.values()),
+        "denominator": sum(d for _, d in pairs.values()),
+        "aggregation": "equal_weight_platforms_with_denominator",
+        "by_platform": {p: {"numerator": n, "denominator": d} for p, (n, d) in pairs.items()},
+        "raw": raw,
+        "display": ("—" if raw is None else f"#{raw:.1f}" if rank else
+                    f"{(Decimal(str(raw)) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)}%"),
+    }
+
+
+def _brand_measures(answers: list[dict], objects: list[dict]) -> dict:
     object_ids = {obj["object_id"] for obj in objects}
-    branded_answers = 0
-    for answer in valid_answers:
-        citation_total += len(answer["citations"])
-        owners = set()
+    branded, entries, mentions, ranks, rank_n = (Counter() for _ in range(5))
+    platforms = dict.fromkeys(a.get("engine") or "" for a in answers)
+    for answer in answers:
+        platform = answer.get("engine") or ""
+        found = [o for o in answer["objects"] if o["mentioned"] and o["object_id"] in object_ids]
+        branded[platform] += bool(found)
+        entries[platform] += len(found)
+        for obj in found:
+            key = (platform, obj["object_id"])
+            mentions[key] += 1
+            if obj.get("report_rank"):
+                ranks[key] += obj["report_rank"]
+                rank_n[key] += 1
+    return {
+        oid: (
+            _platform_measure({p: (mentions[p, oid], branded[p]) for p in platforms}),
+            _platform_measure({p: (mentions[p, oid], entries[p]) for p in platforms}),
+            _platform_measure({p: (ranks[p, oid], rank_n[p, oid]) for p in platforms}, rank=True),
+        ) for oid in object_ids
+    }
+
+
+def _citation_measures(answers: list[dict]) -> tuple[Counter, dict, dict, Counter]:
+    totals, owners, types, cited = (Counter() for _ in range(4))
+    for answer in answers:
+        platform = answer.get("engine") or ""
+        totals[platform] += len(answer["citations"])
+        hit = set()
         for citation in answer["citations"]:
-            owner = citation.get("matched_official_object_id")
-            if owner:
-                own_cites[owner] += 1
-                owners.add(owner)
-        for owner in owners:
-            cited_answers[owner] += 1
-        mentioned = [item for item in answer["objects"]
-                     if item["mentioned"] and item["object_id"] in object_ids]
-        branded_answers += bool(mentioned)
-        for item in mentioned:
-            counts[item["object_id"]] += 1
-            if item.get("report_rank"):
-                rank_sum[item["object_id"]] += item["report_rank"]
-                rank_n[item["object_id"]] += 1
-    return [
-        {
-            "object_id": obj["object_id"],
-            "name": obj["canonical_name"],
-            "role": obj["role"],
-            "mention_count": counts[obj["object_id"]],
-            "mention_rate": counts[obj["object_id"]] / n if n else None,
-            "share_of_voice": counts[obj["object_id"]] / branded_answers if branded_answers else None,
-            "average_rank": rank_sum[obj["object_id"]] / rank_n[obj["object_id"]] if rank_n[obj["object_id"]] else None,
-            "citation_share": own_cites[obj["object_id"]] / citation_total if citation_total else None,
-            "citation_rate": cited_answers[obj["object_id"]] / n if n else None,
-        }
-        for obj in objects
-    ]
+            oid = citation.get("matched_official_object_id")
+            owners[platform, oid] += 1
+            types[platform, citation["source_type"]] += 1
+            if oid:
+                hit.add(oid)
+        cited.update(hit)
+    return totals, owners, types, cited
+
+
+def question_object_stats(valid_answers: list[dict], objects: list[dict]) -> list[dict]:
+    """逐题明细复用切片的提及、声量、位置与引用份额公式，不按意图筛样本。"""
+    measures = _brand_measures(valid_answers, objects)
+    totals, owners, _, cited = _citation_measures(valid_answers)
+    n = len(valid_answers)
+    rows = []
+    for obj in objects:
+        oid = obj["object_id"]
+        mention, voice, rank = measures[oid]
+        rows.append({
+            "object_id": oid, "name": obj["canonical_name"], "role": obj["role"],
+            "mention_count": mention["numerator"], "mention_rate": mention["raw"],
+            "share_of_voice": voice["raw"], "average_rank": rank["raw"],
+            "citation_share": platform_mean((owners[p, oid], d) for p, d in totals.items()),
+            "citation_rate": cited[oid] / n if n else None,
+        })
+    return rows
 
 
 def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dict:
@@ -210,26 +244,21 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
     sentiment_answers = [item for item in valid_answers if _is_sentiment_answer(item)]
     target_id = config["target_object_id"]
 
+    objects = all_objects(config)
+    measures = _brand_measures(discovery, objects)
+    cite_totals, cite_owners, cite_types, _ = _citation_measures(cite_answers)
     object_metrics = {}
     mention_values = {}
+    voice_values = {}
     rank_values = {}
-    mention_counts = {}
-    mentioned_ids = set()
-    for obj in all_objects(config):
-        included = [answer for answer in discovery if _object(answer, obj["object_id"])["mentioned"]]
-        mention_counts[obj["object_id"]] = len(included)
-        mention_values[obj["object_id"]] = _percent(len(included), len(discovery))
-        mention_values[obj["object_id"]]["included_answer_ids"] = [item["answer_id"] for item in included]
-        mentioned_ids.update(mention_values[obj["object_id"]]["included_answer_ids"])
-        ranks = [_object(answer, obj["object_id"])["report_rank"] for answer in included]
-        rank_values[obj["object_id"]] = _average(ranks)
-        rank_values[obj["object_id"]]["included_answer_ids"] = [item["answer_id"] for item in included]
-
-    voice_values = {object_id: _percent(count, len(mentioned_ids)) for object_id, count in mention_counts.items()}
     linked_values = {}
-    for obj in all_objects(config):
+    for obj in objects:
         object_id = obj["object_id"]
+        mention_values[object_id], voice_values[object_id], rank_values[object_id] = measures[object_id]
         mentioned_answers = [answer for answer in discovery if _object(answer, object_id)["mentioned"]]
+        ids = [answer["answer_id"] for answer in mentioned_answers]
+        mention_values[object_id]["included_answer_ids"] = ids
+        rank_values[object_id]["included_answer_ids"] = ids
         linked = [
             answer for answer in mentioned_answers
             if any(citation.get("matched_official_object_id") == object_id for citation in answer["citations"])
@@ -243,7 +272,7 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
         linked_values[object_id]["unlinked_answer_ids"] = [
             item["answer_id"] for item in mentioned_answers if item not in linked
         ]
-    for obj in all_objects(config):
+    for obj in objects:
         object_metrics[obj["object_id"]] = {
             "object_id": obj["object_id"],
             "name": obj["canonical_name"],
@@ -252,11 +281,8 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
             "share_of_voice": voice_values[obj["object_id"]],
             "average_rank": rank_values[obj["object_id"]],
             "linked_mention_rate": linked_values[obj["object_id"]],
-            # 该对象官网引用次数 ÷ 引用样本的全部引用次数（未去重），与目标的 official_share 同一公式
-            "citation_share": _percent(
-                sum(1 for answer in cite_answers for citation in answer["citations"]
-                    if citation.get("matched_official_object_id") == obj["object_id"]),
-                sum(len(answer["citations"]) for answer in cite_answers)),
+            "citation_share": _platform_measure({
+                p: (cite_owners[p, obj["object_id"]], d) for p, d in cite_totals.items()}),
         }
 
     mentioned_target = [answer for answer in sentiment_answers if _object(answer, target_id)["mentioned"]]
@@ -278,7 +304,7 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
 
     raw_citations = [citation for answer in cite_answers for citation in answer["citations"]]
     official_raw = [citation for citation in raw_citations if citation.get("matched_official_object_id") == target_id]
-    official_share = _percent(len(official_raw), len(raw_citations))
+    official_share = dict(object_metrics[target_id]["citation_share"])
     official_share["included_citation_ids"] = [item["raw_citation_id"] for item in official_raw]
     official_share["all_citation_ids"] = [item["raw_citation_id"] for item in raw_citations]
 
@@ -294,10 +320,9 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
 
     # 来源类别份额与官网引用份额同口径：未去重引用次数 ÷ 未去重引用总数（2026-10-20）。
     # 去重只用于下面「有多少个不同来源」的计数，不进任何份额的分子分母。
-    source_counts = Counter(item["source_type"] for item in raw_citations)
     source_distribution = {
         source_type: {
-            **_percent(source_counts[source_type], len(raw_citations)),
+            **_platform_measure({p: (cite_types[p, source_type], d) for p, d in cite_totals.items()}),
             "label": label,
         }
         for source_type, label in SOURCE_TYPES.items()
@@ -493,15 +518,17 @@ def compute_metrics(config: dict, question_bank: dict, answers_doc: dict) -> dic
             "sample_policy": config["sample_policy"],
             "rank_policy": config["rank_policy"],
             "visibility_scope": "diagnostic_intents contains discovery; non-Discovery excluded even when another visibility-processing flag exists",
-            "share_of_voice_denominator": "提及至少一个纳入品牌的有效提及类回答数（每条只计一次）",
+            "mention_rate_denominator": "每平台提及至少一个纳入品牌的有效提及类回答数",
+            "share_of_voice_denominator": "每平台全部纳入品牌的提及次数（每答每品牌最多一次）",
+            "platform_aggregation": "提及率、声量份额、平均提及位置与引用份额先按平台计算，再对有分母的平台等权平均",
             "sentiment_scope": "all analysis_type=sentiment records; no diagnostic_intent filter (legacy explicit sentiment scopes only when analysis_type is absent)",
             "positive_sentiment_denominator": "有效 Sentiment 回答中已完成判断的目标品牌正向与负向评价之和；排除中性",
             "citation_scope": "same answers as visibility metrics" if config.get("citation_scope") == "visibility" else "all valid answers",
             "visibility_intent_groups": config.get("visibility_intent_groups") or [["discovery"]],
-            "official_citation_denominator": "有效 Discovery 回答产生的原始引用记录",
+            "official_citation_denominator": "每平台引用样本产生的引用记录（未去重）",
             "official_citation_rate_denominator": "有效 Discovery 回答；分子为其中正文至少引用一次目标官网的回答",
             "linked_mention_denominator": "提及该对象的有效 Discovery 回答；分子为其中正文至少引用一次该对象官网的回答",
-            "source_type_denominator": "有效 Discovery 回答产生的原始引用记录（未去重，与官网引用份额同分母）",
+            "source_type_denominator": "每平台引用样本产生的引用记录（未去重，与官网引用份额同分母）",
             "registrable_domain_resolver": "纯标准库常见多级域名后缀规则 v1",
         },
     }
