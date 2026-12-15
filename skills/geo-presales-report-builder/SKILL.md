@@ -3,7 +3,7 @@ name: geo-presales-report-builder
 description: This skill should be used when running the full overseas GEO presales flow end to end (evaluation Case → Prompt generation → Scrapeless collection → crawl integrity → sentiment → HTML report, or resuming it from any intermediate stage; it owns the stage order and tells you which skill to invoke at each pause point — 售前全流程、跑售前报告、从采集目录续跑) and when generating a customer-facing overseas GEO HTML report — the presales diagnosis report or the after-sales trial / formal baseline report, which since 2026-11-20 are one template (single-file HTML, the Botslab G980H template; baseline inputs are prepared by scripts/prepare_baseline.py from multi-round collection directories) — directly from Scrapeless crawler collection data plus a Case record, covering visibility (with the comparison-prompt win rate), shopping product cards, citations, sentiment and per-question detail with multi-select language / region / platform / intent type / topic / tag filtering; Query Fan-outs show a Chinese translation when `meta.fanout_zh` is present; the shopping and sentiment modules are hidden automatically when the data has none. Also owns GEO gap diagnosis (merged from geo-gap-diagnosis 2026-12-14): reads a collection into seven layers, labels recommendation status and brand fact errors, finds page gaps, produces the optimisation-opportunity table, rates competition / optimisation difficulty per Prompt and Topic, and prepares and checks the report's 诊断与行动 module — use for 「为什么提及率低」「该优化什么」「缺口诊断」「竞争难度」「优化难度」「哪个主题好做」, also after-sales without a report. Do not use it to define metric calibers or brand recognition (geo-metrics), to collect answers or check crawl integrity (geo-monitoring), to pick or write Prompts, or to write content itself.
 metadata:
   author: Overseas GEO Project
-  version: "3.4.3"
+  version: "3.5.1"
 ---
 
 # 海外 GEO 售前诊断报告生成
@@ -27,7 +27,7 @@ metadata:
 - **基线报告**：情感必出；默认不出购物商品卡、竞争与优化难度、诊断与行动三块，要出在 config 的 `extra_modules` 里写明。要出诊断，`extra_modules` 写 `diagnosis`。
 - **诊断素材**：数据统计（阶段 2）完，流水线自动跑读数、只改官网的障碍、竞争与优化难度和素材包，写到 `<out-dir>/diagnosis-prep/`（阶段 2d）；售前诊断报告总是跑，正式基线写了 `extra_modules: diagnosis` 才跑。
 - **竞争与优化难度**：给了 `--difficulty`（`scripts/difficulty.py` 的输出）时多出这个模块。`scripts/attach_difficulty.py` 只把档位写成品牌方看得懂的话，不重新判（render-spec「竞争与优化难度」）。
-- **诊断与行动**：售前诊断报告必带诊断。`--diagnosis` 是分析师按 [diagnosis-writing.md](references/diagnosis-writing.md) 写的 `diagnosis.json`，缺了流水线在阶段 5d 暂停，并给出 2d 素材包的位置；确实不出加 `--allow-missing-diagnosis "<理由>"`。有诊断时出「诊断与行动」模块，四个模块末尾各加一张「诊断」卡，作为该模块唯一的结论，模板里没有别的结论卡。
+- **诊断与行动**：售前诊断报告必带诊断。`--diagnosis` 是分析师按 [diagnosis-writing.md](references/diagnosis-writing.md) 写的 `diagnosis.json`，缺了流水线在阶段 5d 暂停，并给出 2d 素材包的位置；确实不出加 `--allow-missing-diagnosis "<理由>"`。有诊断时出「诊断与行动」模块，核心洞察、可见度、购物商品卡、引用、情感五个模块末尾各加一张「诊断」卡（商品卡模块不出时这张也不出），作为该模块唯一的结论，模板里没有别的结论卡。
 
 ## 开始前读取
 
@@ -117,14 +117,16 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
    # 1) 抽取单元（evidence_text 候选，确定性）
    python3 $J extract --bank <题库.csv> --crawl-dir <采集目录> \
      --lexicon ../geo-metrics/assets/brand_lexicon.<品类>.json --output <输出>/sentiment-units.json
-   # 2) 语义暂停：抽取只出 claim → claims-raw.json（unit_index/brand/claim/sentiment）
-   # 3) 聚类 1：claim → attribute（在去重清单上做，写 claim-attributes.json）
+   # 2) 语义暂停：读 sentiment-units.json，只拆出原子 claim → claims-raw.json（unit_index/brand/claim/sentiment）
+   # 3) 聚类 1 的输入清单（确定性）：去重后的 claim 列表
    python3 $J claims-cluster-list --input <输出>/claims-raw.json --key claim \
      --output <输出>/cluster-claims.json
-   # 4) 聚类 2：attribute → theme（写 attribute-themes.json）
+   # 4) 语义暂停：读 cluster-claims.json，把相近 claim 归到同一 attribute → claim-attributes.json
+   # 5) 聚类 2 的输入清单（确定性）：去重后的 attribute 列表
    python3 $J claims-cluster-list --input <输出>/claim-attributes.json --key attribute \
      --output <输出>/cluster-attributes.json
-   # 5) 回装校验 + 统计（确定性）
+   # 6) 语义暂停：读 cluster-attributes.json，把 attribute 聚成中性 theme → attribute-themes.json
+   # 7) 回装校验 + 统计（确定性）
    python3 $J claims-assemble --units <输出>/sentiment-units.json --claims <输出>/claims-raw.json \
      --claim-attributes <输出>/claim-attributes.json --attribute-themes <输出>/attribute-themes.json \
      --output <输出>/claims.json
@@ -132,7 +134,7 @@ python3 scripts/run_pipeline.py --collect <采集目录> --questions <题库.csv
      --brands "目标,配置1,配置2,配置3,开放1" --out-metrics <输出>/claims-metrics.json
    ```
 
-   三层各由一趟工序产出:**抽取只出 claim;attribute 是相近 claim 的聚类,theme 是 attribute 的再聚类**。聚类必须分开做且在去重清单上做,否则同一 attribute 会被各回答各起一个名字。
+   三层各由一趟工序产出,定义与字段只在 [Claim 层契约](../geo-metrics/references/claim-layer-contract.md) 写一次;驾驶脚本的暂停提示按它给出。
 
    接入（按 Claim 信号口径装进每个切片；正负计数、正向占比、主题矩阵、逐题计数都调 geo-metrics `geo_presales_core/sentiment.py`，和 `claims-metrics` 是同一份实现，本 skill 不自己数）：
 

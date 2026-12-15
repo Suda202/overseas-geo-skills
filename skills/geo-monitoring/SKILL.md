@@ -37,4 +37,4 @@ metadata:
 
 ## 改动后的回归
 
-改 `collect_answers.py`、`audit_crawl_integrity.py`、平台合同或平台登记表后跑 `python3 evals/e2e_monitoring.py`（9 条用例，不联网、不花钱）：登记表与合同互相覆盖、`--platforms all`、dry-run 调用量、已有效格不重采、`--check-only` 退出码、完整性检查的误报与漏报。报告写到 `reports/monitoring-e2e.md`。
+改 `collect_answers.py`、`audit_crawl_integrity.py`、平台合同或平台登记表后跑 `python3 evals/e2e_monitoring.py`（11 条用例，不联网、不花钱）：登记表与合同互相覆盖、`--platforms all`、dry-run 调用量、已有效格不重采、`--check-only` 退出码、完整性检查的误报与漏报。报告写到 `reports/monitoring-e2e.md`。

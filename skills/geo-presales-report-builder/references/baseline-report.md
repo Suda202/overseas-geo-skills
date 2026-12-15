@@ -1,6 +1,6 @@
 # 售后基线报告（正式基线）
 
-2026-11-20 起售前诊断报告和售后基线报告是同一套 HTML（Suda：「HTML 都一样，归 geo-presales-report-builder」）。基线报告不另写渲染，口径、模块、筛选、问题明细、抽屉、译文和情感都和售前报告相同，见 [render-spec.md](render-spec.md)。两者只有三处不同，都写在 Case 里，由 `scripts/prepare_baseline.py` 生成：
+2026-11-20 起售前诊断报告和售后基线报告是同一套 HTML（Suda：「HTML 都一样，归 geo-presales-report-builder」）。基线报告不另写渲染，口径、模块、筛选、问题明细、抽屉、译文和情感都和售前报告相同，见 [render-spec.md](render-spec.md)。两者只有四处不同，都写在 Case 里，由 `scripts/prepare_baseline.py` 生成：
 
 | 不同处 | 售前诊断 | 售后基线 |
 |---|---|---|
@@ -34,7 +34,7 @@
 | 字段 | 含义 |
 |---|---|
 | `target`、`competitors` | `name / aliases / official_domains`；竞品个数不限，写进 Case 的「竞品 N」 |
-| `open_brands` | 回答里出现的其他同类品牌（写进词表时默认 `same_category: true`，难度和缺口诊断按它认同类；不是同类的写 `false`）。中介、代理公司和品牌争同一个买家动作，写上公司域名；社群（Facebook、Telegram 群）和媒体站不是品牌，不写（Suda 2026-10-21） |
+| `open_brands` | 回答里出现的其他同类品牌（`prepare_baseline.py` 写进词表时缺省补 `same_category: true`；引用来源分类缺省按同类，缺口诊断与难度读数缺省按非同类，所以每个开放品牌都要显式写；不是同类的写 `false`）。中介、代理公司和品牌争同一个买家动作，写上公司域名；社群（Facebook、Telegram 群）和媒体站不是品牌，不写（Suda 2026-10-21） |
 | `compare_brands` | 情感统计的展示品牌（连同目标品牌传给 `--brands`）；缺省用全部竞品 |
 | `runs`、`region` | 各轮采集目录、目录里的市场代码 |
 | `questions_csv`、`bank_json` | 采集用的题库 CSV（`query / question_zh / topic / question_id`）和题库 JSON（取每题 `prompt_type`；停测题在 `config.retired` 里也认） |
